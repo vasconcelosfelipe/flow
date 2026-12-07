@@ -181,6 +181,26 @@ export function diasDeAtraso(vencimento: Date, hoje = new Date()): number {
   );
 }
 
+/** O dia de hoje em Brasília, como data-calendário: o servidor roda em UTC. */
+export function hojeNoBrasil(agora = new Date()): Date {
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+  return new Date(`${dia}T00:00:00.000Z`);
+}
+
+/**
+ * Próximo dia de fechamento do cartão, contando hoje: a compra feita nele já
+ * vai para a fatura seguinte, com o prazo mais longo. Em mês mais curto que o
+ * dia de fechamento, vale o último dia.
+ */
+export function melhorDiaDeCompra(diaFechamento: number, hoje: Date): Date {
+  const noMes = (mes: number) => {
+    const ultimo = new Date(Date.UTC(hoje.getUTCFullYear(), mes + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(hoje.getUTCFullYear(), mes, Math.min(diaFechamento, ultimo)));
+  };
+  const desteMes = noMes(hoje.getUTCMonth());
+  return desteMes >= hoje ? desteMes : noMes(hoje.getUTCMonth() + 1);
+}
+
 /**
  * Data de vencimento da fatura do cartão que cobre uma compra feita em
  * `dataCompra`, dados o dia de fechamento e o dia de vencimento do cartão.

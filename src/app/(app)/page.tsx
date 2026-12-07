@@ -5,13 +5,15 @@ import { AtalhoCaixa } from "@/features/banco/atalho-caixa";
 import { CartaoDespesasCategoria } from "@/features/dashboard/cartao-despesas-categoria";
 import { CartaoResultado } from "@/features/dashboard/cartao-resultado";
 import { CartaoSaldo } from "@/features/dashboard/cartao-saldo";
+import { CartoesFaturas } from "@/features/dashboard/cartoes-faturas";
 import { CartoesPendencias } from "@/features/dashboard/cartoes-pendencias";
 import { ListaAlertas } from "@/features/dashboard/lista-alertas";
 import { ResumoPeriodo } from "@/features/dashboard/resumo-periodo";
 import { UltimasMovimentacoes } from "@/features/dashboard/ultimas-movimentacoes";
-import { resolverPeriodoDeParams } from "@/lib/dates";
+import { hojeNoBrasil, resolverPeriodoDeParams } from "@/lib/dates";
 import { requireSessao } from "@/lib/sessao";
 import { contarAguardando } from "@/services/banco";
+import { cartoesDoInicio } from "@/services/banco/faturas";
 import { obterResumoDashboard } from "@/services/dashboard";
 
 type Props = {
@@ -79,9 +81,10 @@ export default async function InicioPage({ searchParams }: Props) {
   const params = await searchParams;
   const periodo = resolverPeriodoDeParams(params);
   const { usuario, empresaAtiva, empresas } = await requireSessao();
-  const [resumo, aguardandoRevisao] = await Promise.all([
+  const [resumo, aguardandoRevisao, cartoes] = await Promise.all([
     obterResumoDashboard(empresaAtiva.id, periodo),
     empresaAtiva.papel === "LEITOR" ? 0 : contarAguardando(empresaAtiva.id),
+    cartoesDoInicio(empresaAtiva.id),
   ]);
 
   const rotuloPeriodo =
@@ -119,6 +122,9 @@ export default async function InicioPage({ searchParams }: Props) {
           {aguardandoRevisao > 0 && <AtalhoCaixa quantidade={aguardandoRevisao} />}
 
           <CartoesPendencias aPagar={resumo.aPagar} aReceber={resumo.aReceber} />
+
+          {/* Independe do período escolhido: é a situação de agora. */}
+          <CartoesFaturas cartoes={cartoes} hoje={hojeNoBrasil()} />
 
           {/* Pessoa física não fala a língua de "lucro"/"prejuízo" — o
               card de Resultado vira participação de despesas por

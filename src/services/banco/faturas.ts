@@ -156,6 +156,41 @@ export async function faturasDosCartoes(
   );
 }
 
+export type CartaoDoInicio = {
+  contaId: string;
+  nome: string;
+  cor: string;
+  diaFechamento: number | null;
+  /** A mais antiga ainda sem quitar; com tudo pago, a mais recente. */
+  destaque: SituacaoDaFatura | null;
+  /** A que vem depois do destaque. */
+  proxima: SituacaoDaFatura | null;
+};
+
+/** Os cartões do banco com a fatura que pede atenção agora. */
+export async function cartoesDoInicio(empresaId: string): Promise<CartaoDoInicio[]> {
+  const [vinculos, faturas] = await Promise.all([
+    db.contaBanco.findMany({
+      where: { empresaId, conta: { tipo: "CARTAO", ativa: true } },
+      include: { conta: { select: { nome: true, cor: true, diaFechamento: true } } },
+      orderBy: { criadoEm: "asc" },
+    }),
+    faturasDosCartoes(empresaId),
+  ]);
+  return vinculos.map((v) => {
+    const emFoco = faturasEmFoco(faturas.get(v.contaId) ?? []);
+    const destaque = emFoco.find((f) => f.situacao !== "PAGA") ?? emFoco.at(-1) ?? null;
+    return {
+      contaId: v.contaId,
+      nome: v.conta.nome,
+      cor: v.conta.cor,
+      diaFechamento: v.conta.diaFechamento,
+      destaque,
+      proxima: destaque ? (emFoco[emFoco.indexOf(destaque) + 1] ?? null) : null,
+    };
+  });
+}
+
 /** Texto que só pagamento de cartão costuma ter. */
 const PAGAMENTO_DE_CARTAO =
   /CART[AÃ]O( DE)? CR[EÉ]D|FATURA( DO| DE)? CART|PAGAMENTO EFETUADO.*PAGAMENTO FATURA/i;

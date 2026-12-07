@@ -80,6 +80,8 @@ direto). Mutação sempre via Server Action terminando em
 - Situação da fatura (`banco/faturas.ts`) é calculada, nunca gravada: totais e
   pagamentos vêm do banco, e o pagamento quita a fatura mais antiga aberta.
   Saída da conta que paga cartão é sugerida como transferência, nunca gasto.
+- Melhor data de compra = próximo dia de fechamento (no Inter, a compra desse
+  dia já cai na fatura seguinte; no Santander não foi comprovado).
 - Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
   rode o `sincronizar` contra um banco descartável.
 - Confirmar ou desfazer refaz as sugestões da fila pelo histórico, sem IA
