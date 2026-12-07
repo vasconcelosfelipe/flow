@@ -41,6 +41,8 @@ export type ParteDivisao = {
 };
 
 export type LinhaImportacao = {
+  /** Cartão: explica a situação da fatura nesta linha. Sempre aparece. */
+  avisoFatura?: string | null;
   /** FITID do OFX — também a chave de dedup gravada em `origemFitId`. */
   id: string;
   descricao: string;

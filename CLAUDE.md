@@ -77,6 +77,9 @@ direto). Mutação sempre via Server Action terminando em
 - Cartão: o vencimento vem da fatura da Pluggy; o corte inicial é por fatura
   (`faturaConsolidada`), não por data — compra antiga pode cair na fatura
   aberta. As faturas de dezembro/2026 entram como uma linha só cada.
+- Situação da fatura (`banco/faturas.ts`) é calculada, nunca gravada: totais e
+  pagamentos vêm do banco, e o pagamento quita a fatura mais antiga aberta.
+  Saída da conta que paga cartão é sugerida como transferência, nunca gasto.
 - Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
   rode o `sincronizar` contra um banco descartável.
 - Confirmar ou desfazer refaz as sugestões da fila pelo histórico, sem IA

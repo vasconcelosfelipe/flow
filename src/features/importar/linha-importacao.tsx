@@ -201,6 +201,10 @@ export function LinhaImportacao({
           </div>
         )}
 
+        {linha.avisoFatura && (
+          <p className="mt-1.5 text-nano text-attention-text">{linha.avisoFatura}</p>
+        )}
+
         {linha.observacao && linha.ehTransferencia && (
           <p className="mt-1.5 text-nano text-ink-muted">{linha.observacao}</p>
         )}

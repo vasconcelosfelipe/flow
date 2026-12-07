@@ -341,14 +341,36 @@ function Sincronizacao({
 function ResumoDaConta({ conta }: { conta: ContaDaCaixa }) {
   if (conta.ciclo) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <p className="min-w-0 flex-1 text-micro text-ink-muted">
-          Fecha dia <strong className="text-ink">{conta.ciclo.fechamento ?? "—"}</strong>, vence dia{" "}
-          <strong className="text-ink">{conta.ciclo.vencimento ?? "—"}</strong>. Confira o fechamento.
-        </p>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/contas">Ajustar</Link>
-        </Button>
+      <div className="rounded-2xl border border-line bg-surface shadow-card">
+        <div className="flex items-center gap-3 p-4">
+          <p className="min-w-0 flex-1 text-micro text-ink-muted">
+            Fecha dia <strong className="text-ink">{conta.ciclo.fechamento ?? "—"}</strong>, vence dia{" "}
+            <strong className="text-ink">{conta.ciclo.vencimento ?? "—"}</strong>. Confira o fechamento.
+          </p>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/contas">Ajustar</Link>
+          </Button>
+        </div>
+        {conta.faturas.length > 0 && (
+          <ul className="divide-y divide-line border-t border-line">
+            {conta.faturas.map((f) => (
+              <li key={f.vencimento.toISOString()} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-micro text-ink">Fatura de {formatarData(f.vencimento)}</p>
+                  <p
+                    className={cn(
+                      "text-nano",
+                      f.situacao === "PAGA" ? "text-positive-text" : "text-ink-muted",
+                    )}
+                  >
+                    {f.texto}
+                  </p>
+                </div>
+                <AmountText centavos={f.totalCentavos} tamanho="sm" tom="neutro" className="shrink-0" />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }

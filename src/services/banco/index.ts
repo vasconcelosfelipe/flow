@@ -5,6 +5,12 @@
 import { formatarData } from "@/lib/dates";
 import { db } from "@/lib/db";
 import type { CaixaDeEntrada, ContaDaCaixa, EstadoDaSincronizacao } from "@/services/banco/dto";
+import {
+  cartaoPagoPor,
+  faturasDosCartoes,
+  mesDaFatura,
+  textoDaFatura,
+} from "@/services/banco/faturas";
 import { sugerirTransferencias, type Ponta } from "@/services/banco/transferencias";
 import { casar } from "@/services/importacao/casamento";
 import type { LinhaImportacao } from "@/services/importacao/dto";
@@ -103,6 +109,10 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
   });
 
   const nomeDaConta = new Map(vinculos.map((v) => [v.contaId, v.conta.nome]));
+  const faturas = await faturasDosCartoes(empresaId);
+  const cartoes = vinculos
+    .filter((v) => v.conta.tipo === "CARTAO")
+    .map((v) => ({ contaId: v.contaId, conexao: v.pluggyItemId, faturas: faturas.get(v.contaId) ?? [] }));
 
   const casadas = await Promise.all(
     vinculos.map(async (v) => {
@@ -148,7 +158,16 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
     const linhas: LinhaImportacao[] = v.lancamentos.map((l) => {
       const casamento = casamentos.get(l.id);
       const par = pares.get(l.id);
-      const nova = !casamento && !par;
+      const cartaoPago =
+        !casamento && !par && v.conta.tipo !== "CARTAO" && l.tipo === "DESPESA"
+          ? cartaoPagoPor(l, v.pluggyItemId, cartoes)
+          : null;
+      const nova = !casamento && !par && !cartaoPago;
+      // A linha única da fatura é o gasto dela, e não o pagamento.
+      const faturaDaLinha =
+        l.pluggyId.startsWith("fatura:") && l.tipo === "DESPESA" && l.vencimentoFatura
+          ? faturas.get(v.contaId)?.find((f) => mesDaFatura(f.vencimento) === mesDaFatura(l.vencimentoFatura!))
+          : null;
       return {
         // O id do banco é a chave de dedup gravada em `origemFitId`.
         id: l.pluggyId,
@@ -168,14 +187,19 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
           nova && (l.categoriaSugeridaId || l.contatoSugeridoId)
             ? (l.origemSugestao as "ia" | "trigrama" | null)
             : null,
-        ehTransferencia: !!par,
-        contaTransferenciaId: par?.contaId ?? null,
+        ehTransferencia: !!par || !!cartaoPago,
+        contaTransferenciaId: par?.contaId ?? cartaoPago,
         divisao: null,
         vencimentoFatura: l.vencimentoFatura,
         parcela: l.totalParcelas && l.totalParcelas > 1 ? `Parcela ${l.parcela} de ${l.totalParcelas}` : null,
         provisorio: l.provisorio,
         observacao: par
           ? `Parece transferência: o mesmo valor aparece em ${nomeDaConta.get(par.contaId)} em ${formatarData(par.data)}.`
+          : cartaoPago
+            ? `Parece o pagamento da fatura de ${nomeDaConta.get(cartaoPago)}. Confirme como transferência, não como gasto.`
+            : null,
+        avisoFatura: faturaDaLinha
+          ? `Este é o gasto da fatura, não uma conta a pagar. ${textoDaFatura(faturaDaLinha)}.`
           : null,
       };
     });
@@ -188,6 +212,11 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
       id: v.id,
       conta: { id: v.conta.id, nome: v.conta.nome, cor: v.conta.cor, tipo: v.conta.tipo },
       linhas,
+      // As que importam agora: de um mês atrás em diante.
+      faturas: (faturas.get(v.contaId) ?? [])
+        .filter((f) => +f.vencimento >= Date.now() - 31 * 86_400_000)
+        .slice(0, 3)
+        .map((f) => ({ ...f, texto: textoDaFatura(f) })),
       pendenciasAbertas: pendencias.map((p) => mapearMovimentacao(p)),
       conferencia:
         cartao || v.saldoBancoCentavos === null

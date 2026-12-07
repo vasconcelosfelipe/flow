@@ -9,6 +9,7 @@ import type { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import { confirmarNaCaixa } from "@/services/banco/confirmacao";
+import { mesDaFatura } from "@/services/banco/faturas";
 import { contarAguardando, montarCaixa } from "@/services/banco/index";
 import { reaprenderNaCaixa, sugerirPendentes } from "@/services/banco/sugestoes-caixa";
 import { chaveDeIguais } from "@/services/importacao/descricao";
@@ -61,6 +62,23 @@ export async function listarPendencias(empresaId: string, limite: number) {
         parcela: linha.parcela ?? null,
       }));
 
+  const faturaDe = (contaId: string, vencimento: Date) => {
+    const fatura = caixa.contas
+      .find((c) => c.conta.id === contaId)
+      ?.faturas.find((f) => mesDaFatura(f.vencimento) === mesDaFatura(vencimento));
+    return (
+      fatura && {
+        fatura: {
+          vencimento: dia(fatura.vencimento),
+          situacao: fatura.situacao,
+          total_centavos: fatura.totalCentavos,
+          pago_centavos: fatura.pagoCentavos,
+          pago_em: fatura.pagoEm ? dia(fatura.pagoEm) : null,
+        },
+      }
+    );
+  };
+
   const { ultimaEm, falhou, atrasada } = caixa.sincronizacao;
   return {
     total: todas.length,
@@ -91,6 +109,7 @@ export async function listarPendencias(empresaId: string, limite: number) {
           ? { conta_id: linha.contaTransferenciaId, conta: nomeDaConta.get(linha.contaTransferenciaId) }
           : null,
         ...(iguais.length > 0 && { iguais }),
+        ...(linha.vencimentoFatura && faturaDe(conta.id, linha.vencimentoFatura)),
       };
     }),
   };

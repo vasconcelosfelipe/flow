@@ -1,9 +1,12 @@
+import type { SituacaoDaFatura } from "@/services/banco/faturas";
 import type { Centavos } from "@/lib/money";
 import type { LinhaImportacao } from "@/services/importacao/dto";
 import type { ContaResumo, MovimentacaoResumo } from "@/services/movimentacoes/dto";
 
 /** Uma conta ligada ao banco, com o que está esperando revisão nela. */
 export type ContaDaCaixa = {
+  /** Cartão do banco: as faturas recentes e o que já foi pago de cada uma. */
+  faturas: FaturaDaCaixa[];
   /** Id do vínculo (`ContaBanco`) — é o que a confirmação recebe. */
   id: string;
   conta: ContaResumo;
@@ -46,6 +49,8 @@ export type EstadoDaSincronizacao = {
   /** Faz mais de um dia e meio que nenhuma dá certo. */
   atrasada: boolean;
 };
+
+export type FaturaDaCaixa = SituacaoDaFatura & { texto: string };
 
 export type CaixaDeEntrada = {
   contas: ContaDaCaixa[];

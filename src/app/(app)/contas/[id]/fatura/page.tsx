@@ -8,7 +8,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { BotaoNovaCompraCartao } from "@/features/contas/nova-compra-cartao";
 import { ListaFaturaCartao } from "@/features/contas/lista-fatura-cartao";
 import { calcularVencimentoFatura, formatarData, formatarMesAno } from "@/lib/dates";
+import { formatarMoeda } from "@/lib/money";
 import { requireSessao } from "@/lib/sessao";
+import { faturasDosCartoes, mesDaFatura, textoDaFatura } from "@/services/banco/faturas";
 import { listarCategorias } from "@/services/categorias";
 import { obterConta } from "@/services/contas";
 import { listarContatos } from "@/services/contatos";
@@ -64,12 +66,15 @@ export default async function FaturaCartaoPage({ params, searchParams }: Props) 
     ? new Date(`${sp.vencimento}T00:00:00.000Z`)
     : calcularVencimentoFatura(new Date(), conta.diaFechamento, conta.diaVencimentoFatura);
 
-  const [itens, categorias, contatos, linhas] = await Promise.all([
+  const [itens, categorias, contatos, linhas, doBanco] = await Promise.all([
     listarFaturaCartao(empresaAtiva.id, id, vencimento),
     listarCategorias(empresaAtiva.id),
     listarContatos(empresaAtiva.id),
     listarLinhasDre(),
+    faturasDosCartoes(empresaAtiva.id),
   ]);
+  // Só em cartão ligado ao banco, que é quem informa os pagamentos.
+  const situacao = doBanco.get(id)?.find((f) => mesDaFatura(f.vencimento) === mesDaFatura(vencimento));
   const totalCentavos = itens.reduce(
     (soma, m) => soma + (m.tipo === "RECEITA" ? -m.valorCentavos : m.valorCentavos),
     0,
@@ -126,6 +131,18 @@ export default async function FaturaCartaoPage({ params, searchParams }: Props) 
             tom={totalCentavos > 0 ? "negativo" : "neutro"}
             className="mt-1 block"
           />
+          {situacao && (
+            <p
+              className={`mt-1 text-micro font-medium ${situacao.situacao === "PAGA" ? "text-positive-text" : "text-ink-muted"}`}
+            >
+              {textoDaFatura(situacao)}
+            </p>
+          )}
+          {situacao && situacao.totalCentavos !== totalCentavos && (
+            <p className="text-nano text-ink-muted">
+              No banco: {formatarMoeda(situacao.totalCentavos)}
+            </p>
+          )}
         </div>
 
         <Link
