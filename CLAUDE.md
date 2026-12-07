@@ -60,6 +60,25 @@ direto). Mutação sempre via Server Action terminando em
   `descricao` (editável), senão renomear um lançamento quebra o match da
   próxima ocorrência parecida.
 
+## Banco (Pluggy)
+
+- Só o espaço **pessoal**. O serviço `sincronizador` (`src/sincronizador/`,
+  mesmo repositório, container próprio sem porta) é o único que tem as chaves
+  (`.env.sincronizador` na VPS — nunca no `.env` do app). Só `POST /auth` e
+  `GET`.
+- Ele cria as contas (`ContaBanco` liga à `Conta`) e enche a caixa de entrada
+  (`LancamentoBanco`). **Nunca cria `Movimentacao`**: isso é só pela revisão em
+  `/caixa-de-entrada`. Roda às 06:00 de Brasília; "Atualizar agora" apenas
+  grava um pedido em `Sincronizacao`.
+- OFX e caixa de entrada gravam pelo mesmo `services/importacao/nucleo.ts` e
+  casam por `casamento.ts` — regra nova de gravação entra ali.
+- `origemFitId` de lançamento do banco é o id da Pluggy. Excluir ou desfazer
+  conciliação devolve o item à caixa (`devolverParaCaixa`).
+- Cartão: o vencimento vem da fatura da Pluggy; o corte inicial é por fatura
+  (`faturaNoSaldo`), não por data — compra antiga pode cair na fatura aberta.
+- Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
+  rode o `sincronizar` contra um banco descartável.
+
 ## Espaço: empresarial vs. pessoal
 
 `Empresa.tipo: TipoEmpresa` (`EMPRESA`/`PESSOA_FISICA`, rótulos

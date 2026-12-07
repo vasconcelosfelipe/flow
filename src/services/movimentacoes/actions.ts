@@ -6,6 +6,7 @@ import { addMonths } from "date-fns";
 import { db } from "@/lib/db";
 import { calcularVencimentoFatura } from "@/lib/dates";
 import { exigirDoEspaco } from "@/lib/pertencimento";
+import { devolverParaCaixa } from "@/services/banco/devolver";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
 import { listarMovimentacoes } from "@/services/movimentacoes";
@@ -135,15 +136,21 @@ export async function excluirMovimentacao(id: string) {
     throw new Error("Desfaça a conciliação antes de excluir esta movimentação.");
   }
   if (mov.transferenciaId) {
+    const pernas = await db.movimentacao.findMany({
+      where: { empresaId, transferenciaId: mov.transferenciaId },
+      select: { id: true },
+    });
     await db.movimentacao.updateMany({
       where: { empresaId, transferenciaId: mov.transferenciaId },
       data: { status: "CANCELADO", origemFitId: null },
     });
+    await devolverParaCaixa(pernas.map((p) => p.id));
   } else {
     await db.movimentacao.update({
       where: { id, empresaId },
       data: { status: "CANCELADO", origemFitId: null },
     });
+    await devolverParaCaixa([id]);
   }
   revalidatePath("/movimentacoes");
   revalidatePath("/");
@@ -244,6 +251,9 @@ export async function desfazerConciliacao(id: string) {
       }),
     ),
   );
+  // Se o lançamento continuar existindo (pago), a caixa de entrada o reconhece
+  // como "já lançado" — não há risco de duplicar.
+  await devolverParaCaixa(alvos.map((m) => m.id));
   revalidatePath("/movimentacoes");
   revalidatePath("/");
 }
@@ -373,6 +383,11 @@ export async function excluirGrupoParcelamento(grupoParcelamento: string) {
     where: { empresaId, grupoParcelamento, status: { not: "CONCILIADO" } },
     data: { status: "CANCELADO", origemFitId: null },
   });
+  const canceladas = await db.movimentacao.findMany({
+    where: { empresaId, grupoParcelamento, status: "CANCELADO" },
+    select: { id: true },
+  });
+  await devolverParaCaixa(canceladas.map((m) => m.id));
 
   revalidatePath("/movimentacoes");
   revalidatePath("/");

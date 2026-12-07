@@ -1,6 +1,8 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: runner
     restart: unless-stopped
     # Só o loopback local escuta a porta — quem expõe ao mundo é o
     # OpenLiteSpeed/CyberPanel do host, como proxy reverso com TLS. O
@@ -11,6 +13,22 @@ services:
       - "127.0.0.1:3050:3000"
     env_file:
       - .env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Lê os bancos pela Pluggy, só leitura, uma vez por dia. Sem porta. As chaves
+  # ficam num arquivo próprio, que o app web não recebe.
+  sincronizador:
+    build:
+      context: .
+      target: sincronizador
+    restart: unless-stopped
+    env_file:
+      - path: .env.sincronizador
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
     depends_on:
       db:
         condition: service_healthy

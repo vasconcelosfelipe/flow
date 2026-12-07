@@ -15,7 +15,13 @@ import type { TipoMovimentacao } from "@/types/dominio";
  * se a linha vira lançamento novo ou fecha uma pendência existente.
  */
 
-export type StatusLinhaImportacao = "NOVA" | "DUPLICADA" | "CONCILIAVEL" | "IGNORADA";
+export type StatusLinhaImportacao =
+  | "NOVA"
+  | "DUPLICADA"
+  | "CONCILIAVEL"
+  /** O mesmo gasto já está lançado — confirmar só marca como conferido. */
+  | "JA_LANCADA"
+  | "IGNORADA";
 
 /**
  * Uma fatia de uma linha do extrato dividida em vários lançamentos — ver
@@ -51,7 +57,8 @@ export type LinhaImportacao = {
   tipo: TipoMovimentacao;
   status: StatusLinhaImportacao;
   categoriaSugerida: CategoriaResumo | null;
-  /** Só em `CONCILIAVEL`: o compromisso em aberto que esta linha resolve. */
+  /** Em `CONCILIAVEL`, o compromisso em aberto que esta linha resolve; em
+   * `JA_LANCADA`, o lançamento que ela confirma. */
   conciliaCom: MovimentacaoResumo | null;
   /** Seleção de importação. Duplicadas e ignoradas nascem desmarcadas. */
   incluir: boolean;
@@ -92,7 +99,30 @@ export type LinhaImportacao = {
    * confirmação. `null` = comportamento normal, sem divisão.
    */
   divisao: ParteDivisao[] | null;
+  /** Só na caixa de entrada do banco, para exibição: fatura do cartão,
+   * parcela e se o banco ainda pode mudar o lançamento. */
+  vencimentoFatura?: Date | null;
+  parcela?: string | null;
+  provisorio?: boolean;
+  /** Explicação curta de uma sugestão (ex.: por que parece transferência). */
+  observacao?: string | null;
 };
+
+/** O que a tela de revisão pode alterar numa linha. */
+export type AjusteLinha = Partial<
+  Pick<
+    LinhaImportacao,
+    | "categoriaId"
+    | "contatoId"
+    | "origemSugestao"
+    | "descricao"
+    | "ehTransferencia"
+    | "contaTransferenciaId"
+    | "divisao"
+    | "status"
+    | "conciliaCom"
+  >
+>;
 
 export type ResumoImportacao = {
   arquivoNome: string;

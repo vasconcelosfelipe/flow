@@ -63,7 +63,7 @@ export function PassoConfirmacao({
             <GitMerge className="size-3.5 shrink-0 text-positive-text" aria-hidden="true" />
             <span className="text-ink">
               {resultado.conciliadas}{" "}
-              {resultado.conciliadas === 1 ? "pendência fechada" : "pendências fechadas"}
+              {resultado.conciliadas === 1 ? "conciliado com o que já havia" : "conciliados com o que já havia"}
             </span>
           </div>
         )}

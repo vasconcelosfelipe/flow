@@ -1,6 +1,7 @@
 import { Container } from "@/components/layout/container";
 import { EmpresaSwitcherChip } from "@/components/layout/empresa-switcher";
 import { PeriodPicker } from "@/components/shared/period-picker";
+import { AtalhoCaixa } from "@/features/banco/atalho-caixa";
 import { CartaoDespesasCategoria } from "@/features/dashboard/cartao-despesas-categoria";
 import { CartaoResultado } from "@/features/dashboard/cartao-resultado";
 import { CartaoSaldo } from "@/features/dashboard/cartao-saldo";
@@ -10,6 +11,7 @@ import { ResumoPeriodo } from "@/features/dashboard/resumo-periodo";
 import { UltimasMovimentacoes } from "@/features/dashboard/ultimas-movimentacoes";
 import { resolverPeriodoDeParams } from "@/lib/dates";
 import { requireSessao } from "@/lib/sessao";
+import { contarAguardando } from "@/services/banco";
 import { obterResumoDashboard } from "@/services/dashboard";
 
 type Props = {
@@ -77,7 +79,10 @@ export default async function InicioPage({ searchParams }: Props) {
   const params = await searchParams;
   const periodo = resolverPeriodoDeParams(params);
   const { usuario, empresaAtiva, empresas } = await requireSessao();
-  const resumo = await obterResumoDashboard(empresaAtiva.id, periodo);
+  const [resumo, aguardandoRevisao] = await Promise.all([
+    obterResumoDashboard(empresaAtiva.id, periodo),
+    empresaAtiva.papel === "LEITOR" ? 0 : contarAguardando(empresaAtiva.id),
+  ]);
 
   const rotuloPeriodo =
     params.de || params.ate || (params.periodo && params.periodo !== "mes")
@@ -111,6 +116,8 @@ export default async function InicioPage({ searchParams }: Props) {
       {/* Claro — cards, movimentações e alertas. */}
       <div className={`${Z20} ${EMENDA} bg-canvas`}>
         <Container className="space-y-4 pt-7 pb-6">
+          {aguardandoRevisao > 0 && <AtalhoCaixa quantidade={aguardandoRevisao} />}
+
           <CartoesPendencias aPagar={resumo.aPagar} aReceber={resumo.aReceber} />
 
           {/* Pessoa física não fala a língua de "lucro"/"prejuízo" — o

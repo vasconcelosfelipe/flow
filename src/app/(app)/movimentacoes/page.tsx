@@ -5,6 +5,8 @@ import { ListaMovimentacoes } from "@/features/movimentacoes/lista-movimentacoes
 import { BotaoNovaMovimentacao } from "@/features/movimentacoes/nova-movimentacao";
 import { resolverPeriodoDeParams } from "@/lib/dates";
 import { requireSessao } from "@/lib/sessao";
+import { AtalhoCaixa } from "@/features/banco/atalho-caixa";
+import { contarAguardando, temBanco } from "@/services/banco";
 import { listarContas } from "@/services/contas";
 import { listarCategorias } from "@/services/categorias";
 import { listarContatos } from "@/services/contatos";
@@ -42,6 +44,9 @@ export default async function MovimentacoesPage({ searchParams }: Props) {
     semCategoria: params.semCategoria === "1",
   };
 
+  const mostrarCaixa = !somenteLeitura && (await temBanco(empresaAtiva.id));
+  const aguardandoRevisao = mostrarCaixa ? await contarAguardando(empresaAtiva.id) : 0;
+
   const [pagina, contas, categorias, contatos, linhas, saldoContaAncora] = await Promise.all([
     listarMovimentacoes(empresaAtiva.id, filtro),
     listarContas(empresaAtiva.id),
@@ -61,6 +66,8 @@ export default async function MovimentacoesPage({ searchParams }: Props) {
         <h1 className="text-titulo font-semibold text-ink">Movimentações</h1>
         <BotaoNovaMovimentacao somenteLeitura={somenteLeitura} />
       </div>
+
+      {mostrarCaixa && <AtalhoCaixa quantidade={aguardandoRevisao} />}
 
       <PeriodPicker />
       <FiltrosMovimentacoes

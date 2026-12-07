@@ -15,7 +15,7 @@ import { formatarMoeda } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { CategoriaCompleta } from "@/services/categorias/dto";
 import type { ContatoCompleto } from "@/services/contatos/dto";
-import type { LinhaImportacao, ParteDivisao } from "@/services/importacao/dto";
+import type { AjusteLinha, LinhaImportacao } from "@/services/importacao/dto";
 import type { LinhaDreOpcao } from "@/services/linhas-dre/dto";
 import type { MovimentacaoResumo } from "@/services/movimentacoes/dto";
 import type { TipoEmpresa } from "@/types/dominio";
@@ -30,6 +30,7 @@ const ROTULO_STATUS = {
   NOVA: "Nova",
   DUPLICADA: "Já importada",
   CONCILIAVEL: "Concilia",
+  JA_LANCADA: "Já lançada",
   IGNORADA: "Ignorada",
 } as const;
 
@@ -37,6 +38,7 @@ const ESTILO_STATUS = {
   NOVA: "bg-brand-wash text-brand",
   DUPLICADA: "bg-muted text-ink-muted",
   CONCILIAVEL: "bg-positive-wash text-positive-text",
+  JA_LANCADA: "bg-positive-wash text-positive-text",
   IGNORADA: "bg-muted text-ink-muted",
 } as const;
 
@@ -81,15 +83,7 @@ export function LinhaImportacao({
   aoAlternar: (id: string) => void;
   aoAtualizar: (
     id: string,
-    ajuste: {
-      categoriaId?: string | null;
-      contatoId?: string | null;
-      origemSugestao?: "ia" | "trigrama" | null;
-      descricao?: string;
-      ehTransferencia?: boolean;
-      contaTransferenciaId?: string | null;
-      divisao?: ParteDivisao[] | null;
-    },
+    ajuste: AjusteLinha,
   ) => void;
   aoAlternarIgnorarPermanentemente: (id: string) => void;
   aoCriarCategoria: (categoria: CategoriaCompleta) => void;
@@ -104,7 +98,10 @@ export function LinhaImportacao({
   const contatoSelecionado = contatos.find((c) => c.id === linha.contatoId);
   // Só linha ainda "acionável" (nova ou que fecha uma pendência) pode ser
   // marcada pra nunca mais ser sugerida — duplicada/ignorada já são inertes.
-  const podeIgnorarPermanentemente = linha.status === "NOVA" || linha.status === "CONCILIAVEL";
+  const podeIgnorarPermanentemente =
+    linha.status === "NOVA" || linha.status === "CONCILIAVEL" || linha.status === "JA_LANCADA";
+  // Linha que só confere um lançamento existente não edita nada nele.
+  const editavel = linha.incluir && linha.status !== "JA_LANCADA";
 
   return (
     <div
@@ -122,7 +119,7 @@ export function LinhaImportacao({
 
       <div className={cn("min-w-0 flex-1", !linha.incluir && "opacity-60")}>
         <div className="flex items-start gap-2">
-          {linha.incluir ? (
+          {editavel ? (
             <div className="relative min-w-0 flex-1">
               <Input
                 value={linha.descricao}
@@ -142,7 +139,9 @@ export function LinhaImportacao({
               )}
             </div>
           ) : (
-            <span className="truncate px-1.5 text-corpo font-medium text-ink">{linha.descricao}</span>
+            <span className="min-w-0 flex-1 truncate px-1.5 text-corpo font-medium text-ink">
+              {linha.descricao}
+            </span>
           )}
           <AmountText
             centavos={receita ? linha.valorCentavos : -linha.valorCentavos}
@@ -162,6 +161,17 @@ export function LinhaImportacao({
             {ROTULO_STATUS[linha.status]}
           </span>
           <span className="text-nano text-ink-muted">{formatarData(linha.data)}</span>
+          {linha.parcela && <span className="text-nano text-ink-muted">· {linha.parcela}</span>}
+          {linha.vencimentoFatura && (
+            <span className="text-nano text-ink-muted">
+              · fatura de {formatarData(linha.vencimentoFatura)}
+            </span>
+          )}
+          {linha.provisorio && (
+            <span className="rounded-md bg-attention-wash px-1.5 py-0.5 text-nano font-medium text-attention-text">
+              Provisório
+            </span>
+          )}
           {linha.categoriaSugerida && (
             <span className="text-nano text-ink-muted">· {linha.categoriaSugerida.nome}</span>
           )}
@@ -172,6 +182,27 @@ export function LinhaImportacao({
             <GitMerge className="size-3 shrink-0" aria-hidden="true" />
             Fecha a pendência de {linha.conciliaCom.contato?.nome ?? linha.conciliaCom.descricao}
           </p>
+        )}
+
+        {linha.status === "JA_LANCADA" && linha.conciliaCom && (
+          <div className="mt-1.5 space-y-1.5">
+            <p className="flex items-start gap-1 text-nano text-positive-text">
+              <GitMerge className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+              Já está no Flow como “{linha.conciliaCom.descricao}”. Confirmar não cria outro, só marca
+              como conferido.
+            </p>
+            <button
+              type="button"
+              onClick={() => aoAtualizar(linha.id, { status: "NOVA", conciliaCom: null })}
+              className="rounded-md bg-muted px-1.5 py-0.5 text-nano font-medium text-ink-muted hover:bg-muted/70"
+            >
+              É outro lançamento
+            </button>
+          </div>
+        )}
+
+        {linha.observacao && linha.ehTransferencia && (
+          <p className="mt-1.5 text-nano text-ink-muted">{linha.observacao}</p>
         )}
 
         {podeIgnorarPermanentemente && (
@@ -190,7 +221,7 @@ export function LinhaImportacao({
           </button>
         )}
 
-        {linha.incluir && !linha.divisao && (
+        {editavel && !linha.divisao && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -224,7 +255,7 @@ export function LinhaImportacao({
           </div>
         )}
 
-        {linha.incluir && linha.divisao && (
+        {editavel && linha.divisao && (
           <div className="mt-2 space-y-1.5 rounded-lg border border-line bg-muted/40 p-2">
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-1 text-nano font-medium text-ink">
@@ -250,7 +281,7 @@ export function LinhaImportacao({
           </div>
         )}
 
-        {linha.incluir && (
+        {editavel && (
           <>
             {linha.ehTransferencia ? (
               <div className="mt-1.5">

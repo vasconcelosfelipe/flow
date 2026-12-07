@@ -20,6 +20,18 @@ ENV NEXT_PUBLIC_APP_URL=https://flow.soduscore.com
 RUN npx prisma generate --config prisma/prisma.config.ts
 RUN npm run build
 
+# ---- sincronizador: processo sem porta que lê o banco (Pluggy) ----
+# Fica antes do `runner`, que precisa continuar sendo o último estágio (o
+# padrão de quem faz `docker build` sem --target).
+FROM node:22-alpine AS sincronizador
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/src ./src
+COPY --from=builder /app/package.json /app/tsconfig.json ./
+USER node
+CMD ["node_modules/.bin/tsx", "src/sincronizador/principal.ts"]
+
 # ---- runner: standalone + prisma CLI para migrate ----
 FROM node:22-alpine AS runner
 WORKDIR /app

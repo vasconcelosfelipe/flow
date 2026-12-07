@@ -107,6 +107,8 @@ model Empresa {
   centrosCusto   CentroCusto[]
   movimentacoes  Movimentacao[]
   recorrencias   Regra[]
+  contasBanco    ContaBanco[]
+  sincronizacoes Sincronizacao[]
 
   @@map("empresas")
 }
@@ -170,6 +172,7 @@ model Conta {
 
   empresa        Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   movimentacoes  Movimentacao[]
+  vinculoBanco   ContaBanco?
 
   @@index([empresaId])
   @@map("contas")
@@ -319,6 +322,7 @@ model Movimentacao {
   centroCusto    CentroCusto? @relation(fields: [centroCustoId], references: [id])
   regra          Regra?       @relation(fields: [regraId], references: [id])
   importacoes    ImportacaoLinha[]
+  lancamentosBanco LancamentoBanco[]
 
   @@unique([contaId, origemFitId])
   @@index([transferenciaId])
@@ -399,6 +403,91 @@ model ImportacaoLinha {
 }
 
 // ─────────────────────────────────────────────────────────────
+// BANCO (Pluggy) — alimentado pelo serviço `sincronizador`
+// ─────────────────────────────────────────────────────────────
+
+// Vínculo conta da Pluggy -> Conta do Flow. É o que define o espaço.
+model ContaBanco {
+  id            String    @id @default(cuid())
+  empresaId     String
+  contaId       String    @unique
+  pluggyContaId String    @unique
+  pluggyItemId  String
+  // Primeiro dia que entra como lançamento; o anterior está no saldo inicial.
+  inicio        DateTime  @db.Date
+  // Cartão: vencimento da última fatura já embutida no saldo inicial.
+  faturaNoSaldo DateTime? @db.Date
+  // Saldo informado pelo banco na última sincronização, para conferência.
+  saldoBancoCentavos Int?
+  bancoAtualizadoEm  DateTime?
+  criadoEm      DateTime  @default(now())
+  atualizadoEm  DateTime  @updatedAt
+
+  empresa     Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  conta       Conta             @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  lancamentos LancamentoBanco[]
+
+  @@index([empresaId])
+  @@map("contas_banco")
+}
+
+// Caixa de entrada: o que veio do banco e ainda não é lançamento. Nada daqui
+// conta em saldo ou DRE até a pessoa confirmar.
+model LancamentoBanco {
+  id               String    @id @default(cuid())
+  contaBancoId     String
+  pluggyId         String    @unique
+  data             DateTime  @db.Date
+  vencimentoFatura DateTime? @db.Date
+  tipo             TipoMovimentacao
+  valorCentavos    Int
+  descricao        String
+  categoriaBanco   String?
+  parcela          Int?
+  totalParcelas    Int?
+  // Ainda não consolidado no banco: pode mudar de valor, data ou id.
+  provisorio       Boolean   @default(false)
+  removidoEm       DateTime?
+  situacao         SituacaoLancamentoBanco @default(AGUARDANDO)
+  movimentacaoId   String?
+  // Mudança que o banco fez depois da confirmação e não foi aplicada sozinha.
+  aviso            String?
+  categoriaSugeridaId String?
+  contatoSugeridoId   String?
+  origemSugestao      String?   // "ia" | "trigrama"
+  sugeridoEm          DateTime?
+  criadoEm         DateTime  @default(now())
+  atualizadoEm     DateTime  @updatedAt
+
+  contaBanco   ContaBanco    @relation(fields: [contaBancoId], references: [id], onDelete: Cascade)
+  movimentacao Movimentacao? @relation(fields: [movimentacaoId], references: [id], onDelete: SetNull)
+
+  @@index([contaBancoId, situacao])
+  @@index([movimentacaoId])
+  @@map("lancamentos_banco")
+}
+
+// Uma linha por execução do sincronizador — e o pedido de "atualizar agora".
+model Sincronizacao {
+  id          String    @id @default(cuid())
+  empresaId   String
+  manual      Boolean   @default(false)
+  situacao    SituacaoSincronizacao @default(PEDIDA)
+  criadaEm    DateTime  @default(now())
+  iniciadaEm  DateTime?
+  terminadaEm DateTime?
+  novas       Int       @default(0)
+  atualizadas Int       @default(0)
+  removidas   Int       @default(0)
+  mensagem    String?
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, criadaEm])
+  @@map("sincronizacoes")
+}
+
+// ─────────────────────────────────────────────────────────────
 // ENUMS
 // ─────────────────────────────────────────────────────────────
 
@@ -460,4 +549,17 @@ enum FrequenciaRegra {
   TRIMESTRAL
   SEMESTRAL
   ANUAL
+}
+
+enum SituacaoLancamentoBanco {
+  AGUARDANDO
+  CONFIRMADO
+  IGNORADO
+}
+
+enum SituacaoSincronizacao {
+  PEDIDA
+  RODANDO
+  OK
+  ERRO
 }

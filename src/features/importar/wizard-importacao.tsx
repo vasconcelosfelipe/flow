@@ -8,7 +8,7 @@ import { PassoRevisao } from "@/features/importar/passo-revisao";
 import { PassoUpload } from "@/features/importar/passo-upload";
 import { cn } from "@/lib/utils";
 import { confirmarImportacao } from "@/services/importacao/actions";
-import type { ParteDivisao, ResultadoConfirmacao, ResumoImportacao } from "@/services/importacao/dto";
+import type { AjusteLinha, ResultadoConfirmacao, ResumoImportacao } from "@/services/importacao/dto";
 import type { CategoriaCompleta } from "@/services/categorias/dto";
 import type { ContatoCompleto } from "@/services/contatos/dto";
 import type { LinhaDreOpcao } from "@/services/linhas-dre/dto";
@@ -136,18 +136,7 @@ export function WizardImportacao({
     );
   }
 
-  function atualizarLinha(
-    id: string,
-    ajuste: {
-      categoriaId?: string | null;
-      contatoId?: string | null;
-      origemSugestao?: "ia" | "trigrama" | null;
-      descricao?: string;
-      ehTransferencia?: boolean;
-      contaTransferenciaId?: string | null;
-      divisao?: ParteDivisao[] | null;
-    },
-  ) {
+  function atualizarLinha(id: string, ajuste: AjusteLinha) {
     setResumo((atual) =>
       atual
         ? {
