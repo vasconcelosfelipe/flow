@@ -5,6 +5,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { reaprenderNaCaixa } from "@/services/banco/sugestoes-caixa";
 import { podemSerPar, type Ponta } from "@/services/banco/transferencias";
 import type { LinhaImportacao, ResultadoConfirmacao } from "@/services/importacao/dto";
 import {
@@ -137,6 +138,7 @@ export async function confirmarNaCaixa({
     },
   });
   resultado.duplicadas += jaResolvidas;
+  await reaprenderNaCaixa(empresaId);
 
   return resultado;
 }

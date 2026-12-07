@@ -79,6 +79,10 @@ direto). Mutação sempre via Server Action terminando em
   aberta. As faturas de dezembro/2026 entram como uma linha só cada.
 - Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
   rode o `sincronizar` contra um banco descartável.
+- Confirmar ou desfazer refaz as sugestões da fila pelo histórico, sem IA
+  (`reaprenderNaCaixa`). A comparação de descrições (`importacao/descricao.ts`)
+  tira o começo padrão do banco e a cidade do cartão: sem isso, nomes
+  diferentes parecem iguais.
 
 ## API da Sol (`/api/sol`)
 

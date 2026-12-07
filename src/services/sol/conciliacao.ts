@@ -10,7 +10,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { confirmarNaCaixa } from "@/services/banco/confirmacao";
 import { contarAguardando, montarCaixa } from "@/services/banco/index";
-import { sugerirPendentes } from "@/services/banco/sugestoes-caixa";
+import { reaprenderNaCaixa, sugerirPendentes } from "@/services/banco/sugestoes-caixa";
+import { chaveDeIguais } from "@/services/importacao/descricao";
 import type { LinhaImportacao } from "@/services/importacao/dto";
 import { ErroDaApi } from "@/services/sol/http";
 
@@ -36,11 +37,37 @@ export async function listarPendencias(empresaId: string, limite: number) {
     .flatMap((c) => c.linhas.map((linha) => ({ conta: c.conta, linha })))
     .sort((a, b) => +a.linha.data - +b.linha.data);
 
+  // Iguais: mesmo tipo e mesmo texto do banco, em toda a fila (não só no
+  // limite pedido). O que tem casamento ou transferência se resolve um a um.
+  const grupos = new Map<string, typeof todas>();
+  const chaveDoGrupo = ({ linha }: (typeof todas)[number]) => {
+    if (linha.conciliaCom || linha.contaTransferenciaId) return null;
+    const chave = chaveDeIguais(linha.descricao);
+    return chave && `${linha.tipo}::${chave}`;
+  };
+  for (const entrada of todas) {
+    const chave = chaveDoGrupo(entrada);
+    if (chave) grupos.set(chave, [...(grupos.get(chave) ?? []), entrada]);
+  }
+  const iguaisDe = (entrada: (typeof todas)[number]) =>
+    (grupos.get(chaveDoGrupo(entrada) ?? "") ?? [])
+      .filter((outra) => outra !== entrada)
+      .slice(0, 20)
+      .map(({ conta, linha }) => ({
+        id: idDoItem.get(linha.id),
+        data: dia(linha.data),
+        conta: conta.nome,
+        valor_centavos: linha.valorCentavos,
+        parcela: linha.parcela ?? null,
+      }));
+
   const { ultimaEm, falhou, atrasada } = caixa.sincronizacao;
   return {
     total: todas.length,
     sincronizacao: { ultima_em: ultimaEm?.toISOString() ?? null, falhou, atrasada },
-    itens: todas.slice(0, limite).map(({ conta, linha }) => {
+    itens: todas.slice(0, limite).map((entrada) => {
+      const { conta, linha } = entrada;
+      const iguais = iguaisDe(entrada);
       const sugerida = linha.origemSugestao ? categoriaPorId.get(linha.categoriaId ?? "") : undefined;
       return {
         id: idDoItem.get(linha.id),
@@ -63,6 +90,7 @@ export async function listarPendencias(empresaId: string, limite: number) {
         transferencia: linha.contaTransferenciaId
           ? { conta_id: linha.contaTransferenciaId, conta: nomeDaConta.get(linha.contaTransferenciaId) }
           : null,
+        ...(iguais.length > 0 && { iguais }),
       };
     }),
   };
@@ -310,6 +338,7 @@ export async function desfazerItem(empresaId: string, itemId: string) {
       data: { situacao: "AGUARDANDO", movimentacaoId: null, confirmadoPor: null },
     });
   });
+  await reaprenderNaCaixa(empresaId);
 
   return { ok: true };
 }

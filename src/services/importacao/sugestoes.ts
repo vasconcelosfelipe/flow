@@ -6,23 +6,8 @@ import { db } from "@/lib/db";
 import { sugerirComIA } from "@/lib/ia-categorizacao";
 import { listarCategorias } from "@/services/categorias";
 import { listarContatos } from "@/services/contatos";
+import { normalizarDescricao, parteEspecifica } from "@/services/importacao/descricao";
 import type { TipoMovimentacao } from "@/types/dominio";
-
-/**
- * Reduz a descrição ao "núcleo" que se repete entre ocorrências do mesmo
- * lançamento — extratos bancários variam a descrição de uma recorrência pra
- * outra só por causa de números (data, ID da transação, parcela). Maiúsculas
- * + sem dígitos + espaços colapsados já é o bastante pra casar "PIX RECEBIDO
- * — JOAO 04/03" com "PIX RECEBIDO — JOAO 11/04".
- */
-function normalizarDescricao(descricao: string): string {
-  return descricao
-    .toUpperCase()
-    .replace(/\d+/g, "")
-    .replace(/[^\p{L}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 /** Conjunto de trigramas (janelas de 3 caracteres) de uma string já
  * normalizada — a mesma técnica por trás do `pg_trgm` do Postgres, só que
@@ -67,6 +52,8 @@ const TRIGRAMAS_COMUNS_MINIMOS = 4;
 
 type HistoricoEntrada = {
   nucleo: string;
+  /** Núcleo sem o começo padrão do banco: é o que se compara por parecença. */
+  especifica: string;
   trigramas: Set<string>;
   tipo: string;
   categoriaId: string | null;
@@ -115,9 +102,11 @@ async function aprenderComHistorico(empresaId: string): Promise<HistoricoEntrada
     // categorização mais recente pra aquele "tipo" de lançamento.
     if (vistos.has(chave)) continue;
     vistos.add(chave);
+    const especifica = parteEspecifica(nucleo);
     entradas.push({
       nucleo,
-      trigramas: trigramas(nucleo),
+      especifica,
+      trigramas: trigramas(especifica),
       tipo: mov.tipo,
       categoriaId: mov.categoriaId,
       contatoId: mov.contatoId,
@@ -146,15 +135,17 @@ function encontrarAprendizado(
     return { categoriaId: exato.categoriaId, contatoId: exato.contatoId };
   }
 
-  // Descrição curta demais — só o match exato acima vale, comparar por
-  // trigrama aqui é ruído (foi assim que um PIX virou "Cartão de crédito").
-  if (nucleo.length < NUCLEO_MINIMO_PARA_SIMILARIDADE) return null;
+  // Parecença só pelo nome: "PIX ENVIADO" ou "PAGAMENTO DE BOLETO" em comum
+  // faria pessoas diferentes parecerem a mesma. Nome curto demais só vale pelo
+  // match exato acima (foi assim que um PIX virou "Cartão de crédito").
+  const especifica = parteEspecifica(nucleo);
+  if (especifica.length < NUCLEO_MINIMO_PARA_SIMILARIDADE) return null;
 
-  const trigramasDaLinha = trigramas(nucleo);
+  const trigramasDaLinha = trigramas(especifica);
   let melhor: HistoricoEntrada | null = null;
   let melhorScore = LIMIAR_SIMILARIDADE;
   for (const h of doTipo) {
-    if (h.nucleo.length < NUCLEO_MINIMO_PARA_SIMILARIDADE) continue;
+    if (h.especifica.length < NUCLEO_MINIMO_PARA_SIMILARIDADE) continue;
     const { score, comuns } = similaridade(trigramasDaLinha, h.trigramas);
     if (comuns >= TRIGRAMAS_COMUNS_MINIMOS && score > melhorScore) {
       melhorScore = score;
@@ -172,6 +163,22 @@ export type Sugestao = {
   origem: "ia" | "trigrama";
 };
 
+/** Só o que o histórico explica: local, sem custo e sem IA. */
+export async function sugerirPeloHistorico(
+  empresaId: string,
+  linhas: { id: string; descricao: string; tipo: TipoMovimentacao }[],
+): Promise<Map<string, Sugestao>> {
+  const historico = await aprenderComHistorico(empresaId);
+  const sugestoes = new Map<string, Sugestao>();
+  for (const linha of linhas) {
+    const r = encontrarAprendizado(linha.descricao, linha.tipo, historico);
+    if (r && (r.categoriaId !== null || r.contatoId !== null)) {
+      sugestoes.set(linha.id, { ...r, origem: "trigrama" });
+    }
+  }
+  return sugestoes;
+}
+
 /**
  * Devolve só o que conseguiu sugerir. `dica` (a categoria que o banco deu)
  * vai junto apenas na pergunta à IA — nunca decide nada sozinha.
@@ -180,11 +187,10 @@ export async function sugerir(
   empresaId: string,
   linhas: { id: string; descricao: string; tipo: TipoMovimentacao; dica?: string | null }[],
 ): Promise<Map<string, Sugestao>> {
-  const sugestoes = new Map<string, Sugestao>();
-  if (linhas.length === 0) return sugestoes;
+  if (linhas.length === 0) return new Map();
 
-  const [historico, categorias, contatos] = await Promise.all([
-    aprenderComHistorico(empresaId),
+  const [sugestoes, categorias, contatos] = await Promise.all([
+    sugerirPeloHistorico(empresaId, linhas),
     listarCategorias(empresaId),
     listarContatos(empresaId),
   ]);
@@ -193,13 +199,7 @@ export async function sugerir(
   // sobra sem match vai pra IA: reduz o tanto de linha por chamada (menos
   // tempo de resposta) e o número de lotes, sem perder cobertura, já que a
   // IA continua sendo a segunda tentativa pra tudo que o trigrama não pegou.
-  const paraIA: typeof linhas = [];
-  for (const linha of linhas) {
-    const r = encontrarAprendizado(linha.descricao, linha.tipo, historico);
-    if (r && (r.categoriaId !== null || r.contatoId !== null)) {
-      sugestoes.set(linha.id, { ...r, origem: "trigrama" });
-    } else paraIA.push(linha);
-  }
+  const paraIA = linhas.filter((linha) => !sugestoes.has(linha.id));
   console.log(
     `[sugestoes] ${linhas.length} linha(s): ${sugestoes.size} por trigrama, ${paraIA.length} pra IA.`,
   );
