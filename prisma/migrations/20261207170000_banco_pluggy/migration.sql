@@ -12,7 +12,7 @@ CREATE TABLE "contas_banco" (
     "pluggyContaId" TEXT NOT NULL,
     "pluggyItemId" TEXT NOT NULL,
     "inicio" DATE NOT NULL,
-    "faturaNoSaldo" DATE,
+    "faturaConsolidada" DATE,
     "saldoBancoCentavos" INTEGER,
     "bancoAtualizadoEm" TIMESTAMP(3),
     "criadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

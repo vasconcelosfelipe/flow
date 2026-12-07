@@ -413,10 +413,10 @@ model ContaBanco {
   contaId       String    @unique
   pluggyContaId String    @unique
   pluggyItemId  String
-  // Primeiro dia que entra como lançamento; o anterior está no saldo inicial.
+  // Primeiro dia que entra como lançamento; no banco, o anterior está no saldo inicial.
   inicio        DateTime  @db.Date
-  // Cartão: vencimento da última fatura já embutida no saldo inicial.
-  faturaNoSaldo DateTime? @db.Date
+  // Cartão: vencimento da última fatura que entra consolidada, sem detalhar.
+  faturaConsolidada DateTime? @db.Date
   // Saldo informado pelo banco na última sincronização, para conferência.
   saldoBancoCentavos Int?
   bancoAtualizadoEm  DateTime?

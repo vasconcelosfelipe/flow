@@ -75,7 +75,8 @@ direto). Mutação sempre via Server Action terminando em
 - `origemFitId` de lançamento do banco é o id da Pluggy. Excluir ou desfazer
   conciliação devolve o item à caixa (`devolverParaCaixa`).
 - Cartão: o vencimento vem da fatura da Pluggy; o corte inicial é por fatura
-  (`faturaNoSaldo`), não por data — compra antiga pode cair na fatura aberta.
+  (`faturaConsolidada`), não por data — compra antiga pode cair na fatura
+  aberta. As faturas de dezembro/2026 entram como uma linha só cada.
 - Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
   rode o `sincronizar` contra um banco descartável.
 

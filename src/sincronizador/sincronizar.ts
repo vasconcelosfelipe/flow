@@ -9,6 +9,7 @@ import { formatarData } from "@/lib/dates";
 import { formatarMoeda } from "@/lib/money";
 import type { ClientePluggy, ContaPluggy, ItemPluggy } from "@/sincronizador/pluggy";
 import {
+  faturasConsolidadas,
   lerCiclo,
   nomeDaConta,
   saldoInicial,
@@ -130,9 +131,13 @@ async function sincronizarConta({
   const transacoes = await cliente.transacoes(conta.id, desde);
   const faturas = cartao ? await cliente.faturas(conta.id) : [];
   const ciclo = cartao
-    ? lerCiclo(conta, faturas, transacoes, inicio, vinculo ? vinculo.faturaNoSaldo : undefined)
+    ? lerCiclo(conta, faturas, transacoes, inicio, vinculo ? vinculo.faturaConsolidada : undefined)
     : null;
-  const lancamentos = selecionarLancamentos(conta, transacoes, inicio, ciclo, faturas);
+  const consolidadas = ciclo ? faturasConsolidadas(conta, transacoes, ciclo, faturas) : [];
+  const lancamentos = [
+    ...consolidadas,
+    ...selecionarLancamentos(conta, transacoes, inicio, ciclo, faturas),
+  ];
 
   const contaBancoId =
     vinculo?.id ??
@@ -145,7 +150,7 @@ async function sincronizarConta({
             nome,
             tipo: tipoDaConta(conta),
             cor: /santander/i.test(nome) ? "#EF4444" : /inter\b/i.test(nome) ? "#F97316" : "#2563EB",
-            saldoInicial: saldoInicial(conta, transacoes, inicio, ciclo, faturas),
+            saldoInicial: saldoInicial(conta, transacoes, inicio),
             diaFechamento: ciclo?.diaFechamento ?? null,
             diaVencimentoFatura: ciclo?.diaVencimento ?? null,
           },
@@ -157,7 +162,7 @@ async function sincronizarConta({
             pluggyContaId: conta.id,
             pluggyItemId: item.id,
             inicio,
-            faturaNoSaldo: ciclo?.faturaNoSaldo ?? null,
+            faturaConsolidada: ciclo?.faturaConsolidada ?? null,
           },
         });
       })
@@ -166,7 +171,8 @@ async function sincronizarConta({
   await atualizarCaixa({
     contaBancoId,
     lancamentos,
-    idsNoBanco: new Set(transacoes.map((t) => t.id)),
+    idsNoBanco: new Set([...transacoes, ...consolidadas.map((c) => ({ id: c.pluggyId }))].map((t) => t.id)),
+    listaVazia: transacoes.length === 0,
     agora,
     resumo,
   });
@@ -188,12 +194,14 @@ async function atualizarCaixa({
   contaBancoId,
   lancamentos,
   idsNoBanco,
+  listaVazia,
   agora,
   resumo,
 }: {
   contaBancoId: string;
   lancamentos: LancamentoDoBanco[];
   idsNoBanco: Set<string>;
+  listaVazia: boolean;
   agora: Date;
   resumo: ResumoSincronizacao;
 }) {
@@ -254,7 +262,7 @@ async function atualizarCaixa({
 
   // Lista vazia com itens guardados é mais provável falha do banco do que tudo
   // ter sumido. E o que é antigo sai do histórico que a Pluggy guarda.
-  if (idsNoBanco.size === 0) return;
+  if (listaVazia) return;
   for (const sumido of sumidos) {
     if (sumido.removidoEm || agora.getTime() - sumido.data.getTime() > 60 * DIA_MS) continue;
     await db.lancamentoBanco.update({

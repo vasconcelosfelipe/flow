@@ -4,7 +4,7 @@
  *
  * Datas de calendário nascem meia-noite UTC, como o resto do Flow.
  */
-import { calcularVencimentoFatura } from "@/lib/dates";
+import { calcularVencimentoFatura, formatarData } from "@/lib/dates";
 import type { ContaPluggy, FaturaPluggy, TransacaoPluggy } from "@/sincronizador/pluggy";
 
 const DIA_MS = 86_400_000;
@@ -49,7 +49,7 @@ function valorNaMoedaDaConta(t: TransacaoPluggy, moedaConta = "BRL"): number {
 
 export type CicloCartao = {
   inicio: Date;
-  faturaNoSaldo: Date | null;
+  faturaConsolidada: Date | null;
   ultimaFatura: Date | null;
   diaVencimento: number | null;
   diaFechamento: number | null;
@@ -59,7 +59,7 @@ export type CicloCartao = {
 };
 
 /**
- * Lê o ciclo do cartão a partir das faturas. `faturaNoSaldo` guardada (de
+ * Lê o ciclo do cartão a partir das faturas. `faturaConsolidada` guardada (de
  * uma sincronização anterior) prevalece; só é calculada no primeiro contato.
  */
 export function lerCiclo(
@@ -67,7 +67,7 @@ export function lerCiclo(
   faturas: FaturaPluggy[],
   transacoes: TransacaoPluggy[],
   inicio: Date,
-  faturaNoSaldoGravada?: Date | null,
+  faturaConsolidadaGravada?: Date | null,
 ): CicloCartao {
   const ordenadas = [...faturas].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const vencimentoPorFatura = new Map(ordenadas.map((f) => [f.id, dataPura(f.dueDate)]));
@@ -85,11 +85,11 @@ export function lerCiclo(
   const deslocamentoPrevisao = [...diferencas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 
   // Faturas que fecharam até os primeiros dias do mês de início cobrem o que
-  // veio antes dele: entram no saldo inicial, não como lançamentos.
+  // veio antes dele: entram consolidadas, sem compra por compra.
   const limiteFechamento = inicio.getTime() + 5 * DIA_MS;
-  const faturaNoSaldo =
-    faturaNoSaldoGravada !== undefined
-      ? faturaNoSaldoGravada
+  const faturaConsolidada =
+    faturaConsolidadaGravada !== undefined
+      ? faturaConsolidadaGravada
       : (ordenadas
           .filter((f) =>
             f.billClosingDate
@@ -102,7 +102,7 @@ export function lerCiclo(
   const dueInformado = conta.creditData?.balanceDueDate;
   return {
     inicio,
-    faturaNoSaldo,
+    faturaConsolidada,
     ultimaFatura: ultima ? dataPura(ultima.dueDate) : null,
     diaVencimento: ultima
       ? dataPura(ultima.dueDate).getUTCDate()
@@ -177,8 +177,8 @@ export function selecionarLancamentos(
 
     if (dia < inicio) {
       // Antes do início só entra, no cartão, o que ainda vai ser cobrado numa
-      // fatura posterior à que está no saldo inicial.
-      if (!ciclo?.faturaNoSaldo || !vencimento || vencimento <= ciclo.faturaNoSaldo) continue;
+      // fatura posterior à última consolidada.
+      if (!ciclo?.faturaConsolidada || !vencimento || vencimento <= ciclo.faturaConsolidada) continue;
       if (ehPagamentoDeFatura(t, faturas)) continue;
     }
 
@@ -205,43 +205,71 @@ export function selecionarLancamentos(
 
 /**
  * Saldo na véspera do início, em centavos. Banco: saldo atual menos o que se
- * movimentou desde então. Cartão: o que se devia de faturas fechadas e ainda
- * não pagas (negativo), tirando o que delas vai entrar como lançamento.
+ * movimentou desde então. Cartão: zero — a dívida que ele trazia entra como
+ * as faturas consolidadas (`faturasConsolidadas`).
  */
 export function saldoInicial(
   conta: ContaPluggy,
   transacoes: TransacaoPluggy[],
   inicio: Date,
-  ciclo: CicloCartao | null,
-  faturas: FaturaPluggy[] = [],
 ): number {
-  if (!ciclo) {
-    const desdeOInicio = transacoes
-      .filter((t) => diaBrasilia(t.date) >= inicio)
-      .reduce((soma, t) => soma + centavos(valorNaMoedaDaConta(t, conta.currencyCode)), 0);
-    return centavos(conta.balance) - desdeOInicio;
-  }
+  if (conta.type === "CREDIT") return 0;
+  const desdeOInicio = transacoes
+    .filter((t) => diaBrasilia(t.date) >= inicio)
+    .reduce((soma, t) => soma + centavos(valorNaMoedaDaConta(t, conta.currencyCode)), 0);
+  return centavos(conta.balance) - desdeOInicio;
+}
 
-  let divida = 0;
+/**
+ * Faturas que vencem a partir do início mas fecharam antes dele entram como uma
+ * linha só cada, datada no vencimento, sem detalhar as compras (decisão de
+ * 07/12/2026: o detalhamento começa na fatura seguinte). Já paga antes do
+ * início não entra. O que dela tem data posterior ao início vem item a item e é
+ * descontado do total.
+ */
+export function faturasConsolidadas(
+  conta: ContaPluggy,
+  transacoes: TransacaoPluggy[],
+  ciclo: CicloCartao,
+  faturas: FaturaPluggy[],
+): LancamentoDoBanco[] {
+  const linhas: LancamentoDoBanco[] = [];
   for (const fatura of faturas) {
     const vencimento = dataPura(fatura.dueDate);
-    if (!ciclo.faturaNoSaldo || vencimento > ciclo.faturaNoSaldo || vencimento < inicio) continue;
+    if (!ciclo.faturaConsolidada || vencimento > ciclo.faturaConsolidada || vencimento < ciclo.inicio) continue;
 
     const fechamento = fatura.billClosingDate ? dataPura(fatura.billClosingDate) : null;
     const pagaAntes = transacoes.some((t) => {
       const dia = diaBrasilia(t.date);
-      return centavos(-t.amount) === centavos(fatura.totalAmount) && dia < inicio && (!fechamento || dia >= fechamento);
+      return (
+        centavos(-t.amount) === centavos(fatura.totalAmount) &&
+        dia < ciclo.inicio &&
+        (!fechamento || dia >= fechamento)
+      );
     });
     if (pagaAntes) continue;
 
-    const entraComoLancamento = transacoes
-      .filter((t) => t.creditCardMetadata?.billId === fatura.id && diaBrasilia(t.date) >= inicio)
+    const itemAItem = transacoes
+      .filter((t) => t.creditCardMetadata?.billId === fatura.id && diaBrasilia(t.date) >= ciclo.inicio)
       .filter((t) => !ehPagamentoDeFatura(t, faturas))
       .reduce((soma, t) => soma + centavos(valorNaMoedaDaConta(t, conta.currencyCode)), 0);
+    const valor = centavos(fatura.totalAmount) - itemAItem;
+    if (valor === 0) continue;
 
-    divida += centavos(fatura.totalAmount) - entraComoLancamento;
+    linhas.push({
+      pluggyId: `fatura:${fatura.id}`,
+      data: vencimento,
+      vencimentoFatura: vencimento,
+      tipo: valor > 0 ? "DESPESA" : "RECEITA",
+      valorCentavos: Math.abs(valor),
+      descricao: `Fatura consolidada, vencimento ${formatarData(vencimento)}`,
+      categoriaBanco: null,
+      parcela: null,
+      totalParcelas: null,
+      provisorio: false,
+    });
   }
-  return divida === 0 ? 0 : -divida;
+  return linhas;
 }
 
 /** "BANCO INTER" → "Inter"; "Banco Santander Pessoa Física" → "Santander". */
