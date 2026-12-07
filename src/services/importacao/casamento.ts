@@ -6,6 +6,12 @@
 import type { TipoMovimentacao } from "@/types/dominio";
 
 const JANELA_MS = 3 * 86_400_000;
+/**
+ * Ponta de transferência criada sem linha do banco (o outro lado ainda não
+ * tinha chegado): o banco pode registrá-la dias depois, e não reconhecê-la
+ * duplicaria o pagamento.
+ */
+export const JANELA_DA_PONTA_AVULSA_MS = 7 * 86_400_000;
 
 type Linha = {
   id: string;
@@ -21,6 +27,8 @@ type Candidata = {
   valorCentavos: number;
   data: Date | null;
   dataCompetencia: Date;
+  transferenciaId?: string | null;
+  origemFitId?: string | null;
 };
 
 export type Casamento<M> = { status: "JA_LANCADA" | "CONCILIAVEL"; movimentacao: M };
@@ -36,7 +44,8 @@ function distancia(linha: Linha, mov: Candidata): number | null {
     Math.abs(mov.dataCompetencia.getTime() - dia),
     mov.data ? Math.abs(mov.data.getTime() - dia) : Infinity,
   );
-  if (perto <= JANELA_MS) return perto;
+  const pontaAvulsa = !!mov.transferenciaId && !mov.origemFitId;
+  if (perto <= (pontaAvulsa ? JANELA_DA_PONTA_AVULSA_MS : JANELA_MS)) return perto;
   const fatura = linha.vencimentoFatura?.getTime();
   const manualDaMesmaFatura =
     fatura !== undefined &&

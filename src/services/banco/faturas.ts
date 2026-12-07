@@ -8,6 +8,7 @@
 import { diasDeAtraso, formatarData } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatarMoeda } from "@/lib/money";
+import { JANELA_DA_PONTA_AVULSA_MS } from "@/services/importacao/casamento";
 
 export type SituacaoDaFatura = {
   vencimento: Date;
@@ -34,7 +35,6 @@ type Pagamento = { data: Date; valorCentavos: number };
 
 /** Crédito no cartão com estes termos é pagamento; os demais são estornos. */
 const PAGAMENTO_NO_CARTAO = /\bPA?G(AMEN)?TO\b/i;
-const DIAS_5 = 5 * 86_400_000;
 
 /** Faturas se agrupam por mês: o dia pode variar entre banco e ciclo. */
 export const mesDaFatura = (vencimento: Date) => vencimento.toISOString().slice(0, 7);
@@ -63,7 +63,8 @@ export function calcularFaturas(
   for (const item of doBanco.filter((i) => !i.lancado)) {
     const igual = sobras.findIndex(
       (p) =>
-        p.valorCentavos === item.valorCentavos && Math.abs(+p.data - +item.data) <= DIAS_5,
+        p.valorCentavos === item.valorCentavos &&
+        Math.abs(+p.data - +item.data) <= JANELA_DA_PONTA_AVULSA_MS,
     );
     if (igual >= 0) sobras.splice(igual, 1);
   }
