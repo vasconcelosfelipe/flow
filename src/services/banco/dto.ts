@@ -51,6 +51,8 @@ export type CaixaDeEntrada = {
   contas: ContaDaCaixa[];
   avisos: AvisoDoBanco[];
   feitosPelaSol: FeitoPelaSol[];
+  /** Nomes das categorias que a Sol criou nos últimos 7 dias. */
+  categoriasDaSol: string[];
   sincronizacao: EstadoDaSincronizacao;
   /** Há itens para os quais ainda não se tentou sugerir categoria. */
   faltamSugestoes: boolean;

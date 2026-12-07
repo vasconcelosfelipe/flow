@@ -495,16 +495,18 @@ model Sincronizacao {
 model AcaoSol {
   id                String    @id @default(cuid())
   empresaId         String
-  lancamentoBancoId String
+  // Nulo quando a ação foi criar uma categoria.
+  lancamentoBancoId String?
   // Item da outra conta, quando a confirmação foi uma transferência.
   parLancamentoId   String?
+  categoriaCriadaId String?
   escolha           Json
   desfazer          Json
   criadaEm          DateTime  @default(now())
   desfeitaEm        DateTime?
 
   empresa    Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  lancamento LancamentoBanco @relation(fields: [lancamentoBancoId], references: [id], onDelete: Cascade)
+  lancamento LancamentoBanco? @relation(fields: [lancamentoBancoId], references: [id], onDelete: Cascade)
 
   @@index([empresaId, criadaEm])
   @@index([lancamentoBancoId])

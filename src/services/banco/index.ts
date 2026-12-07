@@ -88,6 +88,20 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
     }),
   ]);
 
+  const criadas = await db.acaoSol.findMany({
+    where: {
+      empresaId,
+      categoriaCriadaId: { not: null },
+      criadaEm: { gte: new Date(Date.now() - 7 * 86_400_000) },
+    },
+    select: { categoriaCriadaId: true },
+  });
+  const categoriasDaSol = await db.categoria.findMany({
+    where: { empresaId, ativa: true, id: { in: criadas.map((a) => a.categoriaCriadaId!) } },
+    orderBy: { nome: "asc" },
+    select: { nome: true },
+  });
+
   const nomeDaConta = new Map(vinculos.map((v) => [v.contaId, v.conta.nome]));
 
   const casadas = await Promise.all(
@@ -215,6 +229,7 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
         ? "Transferência entre contas"
         : (l.movimentacao?.categoria?.nome ?? "Sem categoria"),
     })),
+    categoriasDaSol: categoriasDaSol.map((c) => c.nome),
     faltamSugestoes: casadas.some(({ v, casamentos }) =>
       v.lancamentos.some((l) => !l.sugeridoEm && !casamentos.has(l.id) && !pares.has(l.id)),
     ),

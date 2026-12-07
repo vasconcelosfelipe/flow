@@ -12,6 +12,8 @@ export class ErroDaApi extends Error {
   constructor(
     readonly status: number,
     mensagem: string,
+    /** Campos que acompanham o erro na resposta. */
+    readonly dados?: object,
   ) {
     super(mensagem);
   }
@@ -57,14 +59,18 @@ async function autenticar(request: Request): Promise<string> {
 export async function responder(
   request: Request,
   atender: (empresaId: string) => Promise<object>,
+  status = 200,
 ): Promise<Response> {
   const cabecalhos = { "Cache-Control": "no-store" };
   try {
     const empresaId = await autenticar(request);
-    return Response.json(await atender(empresaId), { headers: cabecalhos });
+    return Response.json(await atender(empresaId), { status, headers: cabecalhos });
   } catch (erro) {
     if (erro instanceof ErroDaApi) {
-      return Response.json({ erro: erro.message }, { status: erro.status, headers: cabecalhos });
+      return Response.json(
+        { erro: erro.message, ...erro.dados },
+        { status: erro.status, headers: cabecalhos },
+      );
     }
     console.error("[api-sol] falha:", erro);
     return Response.json({ erro: "Falha interna no Flow." }, { status: 500, headers: cabecalhos });

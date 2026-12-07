@@ -165,6 +165,13 @@ export function CaixaEntrada({
         </ul>
       )}
 
+      {caixa.categoriasDaSol.length > 0 && (
+        <p className="rounded-2xl border border-line bg-surface p-4 text-micro text-ink-muted shadow-card">
+          Categorias criadas pela Sol nos últimos 7 dias:{" "}
+          <span className="font-medium text-ink">{caixa.categoriasDaSol.join(", ")}</span>
+        </p>
+      )}
+
       {caixa.feitosPelaSol.length > 0 && (
         <details className="rounded-2xl border border-line bg-surface shadow-card">
           <summary className="cursor-pointer p-4 text-corpo font-medium text-ink">
