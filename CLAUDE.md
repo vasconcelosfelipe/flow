@@ -44,6 +44,13 @@ direto). Mutação sempre via Server Action terminando em
   extrato importado — bloqueie edição/exclusão até desfazer conciliação.
 - **Fornecedor/cliente = `Contato`** (`Movimentacao.contatoId`) — nunca texto
   livre solto.
+- **Id vindo do cliente não é confiável**: toda Server Action que grava
+  `contaId`/`categoriaId`/`contatoId` chama antes `exigirDoEspaco`
+  (`lib/pertencimento.ts`).
+- **Cartão**: `data` = vencimento da fatura (`calcularVencimentoFatura`),
+  `dataCompetencia` = dia da compra (na importação; a compra manual ainda
+  grava o vencimento nos dois). A fatura lista por `data` e ignora
+  transferência (que é o pagamento dela).
 - **OFX** (`lib/ofx.ts`): parse SGML tolerante (CHARSET do header mente,
   conteúdo real é UTF-8). Dedup por `origemFitId`
   (`@@unique([contaId, origemFitId])`). Linha `CONCILIAVEL` fecha uma

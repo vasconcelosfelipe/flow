@@ -103,8 +103,20 @@ export type ResumoImportacao = {
   pendenciasAbertas: MovimentacaoResumo[];
 };
 
+/** Linha do extrato que não foi gravada — nada dela entrou no banco. */
+export type FalhaImportacao = {
+  descricao: string;
+  data: Date;
+  valorCentavos: Centavos;
+  tipo: TipoMovimentacao;
+  motivo: string;
+};
+
 export type ResultadoConfirmacao = {
   criadas: number;
   conciliadas: number;
   ignoradas: number;
+  /** Já tinham sido importadas entre a revisão e a confirmação. */
+  duplicadas: number;
+  falhas: FalhaImportacao[];
 };

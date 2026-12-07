@@ -224,6 +224,9 @@ export async function contarSemCategoria(empresaId: string): Promise<number> {
  * com `data` igual ao vencimento daquele ciclo (ver `calcularVencimentoFatura`
  * e `criarPendencia`). Mesmo vencimento agrupa a fatura inteira, pago ou
  * não — é o que faz o histórico de faturas já pagas continuar consultável.
+ *
+ * Transferência fica de fora: é o pagamento da fatura, não uma compra — um
+ * pagamento feito no próprio dia do vencimento zeraria o total do ciclo.
  */
 export async function listarFaturaCartao(
   empresaId: string,
@@ -231,7 +234,7 @@ export async function listarFaturaCartao(
   vencimento: Date,
 ): Promise<MovimentacaoResumo[]> {
   const rows = await db.movimentacao.findMany({
-    where: { empresaId, contaId, data: vencimento, status: { not: "CANCELADO" } },
+    where: { empresaId, contaId, data: vencimento, status: { not: "CANCELADO" }, transferenciaId: null },
     include: { categoria: true, conta: true, contato: true },
     orderBy: { criadoEm: "desc" },
   });

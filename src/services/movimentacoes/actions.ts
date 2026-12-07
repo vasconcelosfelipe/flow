@@ -5,6 +5,7 @@ import { addMonths } from "date-fns";
 
 import { db } from "@/lib/db";
 import { calcularVencimentoFatura } from "@/lib/dates";
+import { exigirDoEspaco } from "@/lib/pertencimento";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
 import { listarMovimentacoes } from "@/services/movimentacoes";
@@ -45,6 +46,11 @@ export type NovaMovimentacaoInput = {
 
 export async function criarMovimentacao(dados: NovaMovimentacaoInput) {
   const empresaId = await obterEmpresaEscrita();
+  await exigirDoEspaco(empresaId, {
+    contas: [dados.contaId],
+    categorias: [dados.categoriaId],
+    contatos: [dados.contatoId],
+  });
   const data = new Date(dados.data);
   await db.movimentacao.create({
     data: {
@@ -67,8 +73,23 @@ export async function criarMovimentacao(dados: NovaMovimentacaoInput) {
 
 export async function editarMovimentacao(id: string, dados: NovaMovimentacaoInput) {
   const empresaId = await obterEmpresaEscrita();
+  await exigirDoEspaco(empresaId, {
+    contas: [dados.contaId],
+    categorias: [dados.categoriaId],
+    contatos: [dados.contatoId],
+  });
   const data = new Date(dados.data);
-  const atual = await db.movimentacao.findUniqueOrThrow({ where: { id, empresaId } });
+  const atual = await db.movimentacao.findUniqueOrThrow({
+    where: { id, empresaId },
+    include: { conta: { select: { tipo: true } } },
+  });
+  // Compra de cartão importada do extrato tem duas datas diferentes: `data` é
+  // o vencimento da fatura (o campo que esta tela edita) e `dataCompetencia` é
+  // o dia da compra — salvar o lançamento não pode apagar o dia da compra.
+  const guardaDataDaCompra =
+    atual.conta.tipo === "CARTAO" &&
+    atual.data !== null &&
+    atual.dataCompetencia.getTime() !== atual.data.getTime();
   await db.movimentacao.update({
     where: { id, empresaId },
     data: {
@@ -81,7 +102,7 @@ export async function editarMovimentacao(id: string, dados: NovaMovimentacaoInpu
       status: dados.status,
       data: dados.status !== "PENDENTE" ? data : null,
       dataVencimento: dados.status === "PENDENTE" ? data : null,
-      dataCompetencia: data,
+      dataCompetencia: guardaDataDaCompra ? atual.dataCompetencia : data,
       // Tirar do status Conciliado por edição direta desliga o vínculo com o
       // extrato — senão a linha do OFX fica "já importada" pra sempre, mesmo
       // sem nenhuma movimentação conciliada de verdade pra ela.
@@ -244,6 +265,7 @@ export async function listarIrmasDivisao(
 /** Categoriza várias movimentações de uma vez — a lista pode misturar RECEITA e DESPESA. */
 export async function atualizarCategoriaEmLote(ids: string[], categoriaId: string | null) {
   const empresaId = await obterEmpresaEscrita();
+  await exigirDoEspaco(empresaId, { categorias: [categoriaId] });
   await db.movimentacao.updateMany({
     where: { id: { in: ids }, empresaId },
     data: { categoriaId },
@@ -292,6 +314,11 @@ export async function editarGrupoParcelamento(
   dados: EditarGrupoParcelamentoInput,
 ) {
   const empresaId = await obterEmpresaEscrita();
+  await exigirDoEspaco(empresaId, {
+    contas: [dados.contaId],
+    categorias: [dados.categoriaId],
+    contatos: [dados.contatoId],
+  });
   const membros = await db.movimentacao.findMany({
     where: { empresaId, grupoParcelamento, id: { not: excetoId }, status: { not: "CANCELADO" } },
   });
@@ -390,6 +417,10 @@ export type NovaPendenciaInput =
  */
 export async function criarPendencia(dados: NovaPendenciaInput) {
   const empresaId = await obterEmpresaEscrita();
+  await exigirDoEspaco(empresaId, {
+    categorias: [dados.categoriaId],
+    contatos: [dados.contatoId],
+  });
   const conta = await db.conta.findFirstOrThrow({ where: { id: dados.contaId, empresaId } });
   const ehCartao = conta.tipo === "CARTAO";
 

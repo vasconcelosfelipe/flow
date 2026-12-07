@@ -37,6 +37,7 @@ export function PassoRevisao({
   arquivoNome,
   contaAtualId,
   contaAtualNome,
+  contaEhCartao,
   linhas,
   pendenciasAbertas,
   contas,
@@ -57,6 +58,7 @@ export function PassoRevisao({
   /** Conta do extrato sendo importado — nunca aparece como opção de "outro lado" da transferência. */
   contaAtualId: string;
   contaAtualNome: string;
+  contaEhCartao: boolean;
   linhas: TipoLinha[];
   pendenciasAbertas: MovimentacaoResumo[];
   contas: OpcaoConta[];
@@ -119,6 +121,13 @@ export function PassoRevisao({
           <p className="truncate font-medium text-ink">{contaAtualNome}</p>
         </div>
       </div>
+
+      {contaEhCartao && (
+        <p className="rounded-2xl bg-attention-wash p-3 text-micro text-attention-text">
+          O pagamento da fatura não é receita: marque a linha como transferência. Se ele já foi
+          lançado pela conta corrente, ignore a linha aqui.
+        </p>
+      )}
 
       <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)}>
         <TabsList className="scrollbar-none h-10 w-full overflow-x-auto">

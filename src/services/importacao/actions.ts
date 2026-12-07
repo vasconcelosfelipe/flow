@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
 
+import { calcularVencimentoFatura } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { sugerirComIA } from "@/lib/ia-categorizacao";
 import { parseOfx } from "@/lib/ofx";
+import { exigirDoEspaco } from "@/lib/pertencimento";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
 import { listarCategorias } from "@/services/categorias";
@@ -359,11 +362,46 @@ export async function processarArquivoOfx(
   };
 }
 
+/** Falha cujo texto pode ir pra tela — o resto vira mensagem genérica e o
+ * detalhe técnico fica só no log do servidor. */
+class FalhaDeLinha extends Error {}
+
+/**
+ * Fecha uma pendência com a linha do extrato. O filtro repete a condição de
+ * "pendência aberta desta conta" (a mesma que a revisão usou pra oferecê-la):
+ * o id vem do navegador, e sem isso daria pra alterar lançamento de outra
+ * conta ou espaço, ou fechar duas vezes a mesma pendência.
+ */
+async function fecharPendencia(
+  tx: Prisma.TransactionClient,
+  filtro: { id: string; empresaId: string; contaId: string; tipo: "RECEITA" | "DESPESA" },
+  dados: Prisma.MovimentacaoUncheckedUpdateManyInput,
+): Promise<string> {
+  const { count } = await tx.movimentacao.updateMany({
+    where: { ...filtro, status: "PENDENTE", data: null },
+    data: dados,
+  });
+  if (count !== 1) {
+    throw new FalhaDeLinha("A pendência que esta linha fecharia não está mais em aberto.");
+  }
+  return filtro.id;
+}
+
 /**
  * Grava de verdade: linha nova vira `Movimentacao` (status CONCILIADO, já
  * que veio direto do extrato do banco); linha conciliável fecha a pendência
  * existente em vez de duplicar. `origemFitId` é gravado nos dois casos —
  * reimportar o mesmo arquivo depois não recria nada.
+ *
+ * Cada linha é uma transação própria: entra inteira (todas as partes de uma
+ * divisão, as duas pernas de uma transferência, a chave de dedup) ou não entra
+ * nada. Uma linha que falha não derruba as outras, mas volta em `falhas` pra
+ * tela mostrar — nunca some em silêncio.
+ *
+ * Em conta de cartão com ciclo configurado, `data` é o vencimento da fatura
+ * que cobre a compra (é por ela que `listarFaturaCartao` e a DRE agrupam) e
+ * `dataCompetencia` é o dia da compra — mesma convenção do `criarPendencia`.
+ * Transferência (pagamento da fatura) mantém a data real nas duas pernas.
  */
 export async function confirmarImportacao(input: {
   nomeArquivo: string;
@@ -371,6 +409,13 @@ export async function confirmarImportacao(input: {
   linhas: LinhaImportacao[];
 }): Promise<ResultadoConfirmacao> {
   const empresaId = await obterEmpresa();
+  const conta = await db.conta.findFirst({ where: { id: input.contaId, empresaId } });
+  if (!conta) throw new Error("Conta não encontrada neste espaço.");
+
+  const cicloCartao =
+    conta.tipo === "CARTAO" && conta.diaFechamento && conta.diaVencimentoFatura
+      ? { fechamento: conta.diaFechamento, vencimento: conta.diaVencimentoFatura }
+      : null;
 
   const importacao = await db.importacao.create({
     data: {
@@ -381,175 +426,203 @@ export async function confirmarImportacao(input: {
     },
   });
 
-  let criadas = 0;
-  let conciliadas = 0;
-  let ignoradas = 0;
+  const resultado: ResultadoConfirmacao = {
+    criadas: 0,
+    conciliadas: 0,
+    ignoradas: 0,
+    duplicadas: 0,
+    falhas: [],
+  };
 
   for (const linha of input.linhas) {
     try {
-      if (linha.ignorarPermanentemente) {
-        // Não vira lançamento nenhum — só grava a chave de dedup, pra esta
-        // linha nunca mais aparecer como candidata numa reimportação futura.
-        await db.importacaoLinha.create({
-          data: { importacaoId: importacao.id, contaId: input.contaId, fitId: linha.id },
-        });
-        ignoradas++;
-      } else if (linha.ehTransferencia && linha.contaTransferenciaId) {
-        // Um crédito/débito do extrato que na verdade é dinheiro migrando
-        // entre contas da própria empresa — vira as duas pernas de uma
-        // transferência em vez de um lançamento comum. DESPESA = saiu desta
-        // conta rumo à outra; RECEITA = entrou nesta vinda da outra.
-        const outraContaId = linha.contaTransferenciaId;
-        const contaOrigemId = linha.tipo === "DESPESA" ? input.contaId : outraContaId;
-        const contaDestinoId = linha.tipo === "DESPESA" ? outraContaId : input.contaId;
+      const partes = linha.divisao ?? [];
+      await exigirDoEspaco(empresaId, {
+        contas: [linha.ehTransferencia ? linha.contaTransferenciaId : null],
+        categorias: [linha.categoriaId, ...partes.map((p) => p.categoriaId)],
+        contatos: [linha.contatoId, ...partes.map((p) => p.contatoId)],
+      });
 
-        const [contaOrigem, contaDestino] = await Promise.all([
-          db.conta.findUniqueOrThrow({ where: { id: contaOrigemId } }),
-          db.conta.findUniqueOrThrow({ where: { id: contaDestinoId } }),
-        ]);
+      const dataCaixa = cicloCartao
+        ? calcularVencimentoFatura(linha.data, cicloCartao.fechamento, cicloCartao.vencimento)
+        : linha.data;
+      // Pendência fechada mantém a competência que já tinha; no cartão ela
+      // passa a ser o dia da compra, que só o extrato sabe.
+      const competenciaAoFechar = cicloCartao ? { dataCompetencia: linha.data } : {};
+      const alvo = { empresaId, contaId: input.contaId, tipo: linha.tipo };
 
-        const transferenciaId = crypto.randomUUID();
-        const [movOrigem, movDestino] = await db.$transaction([
-          db.movimentacao.create({
+      // O que a linha fez, contado só depois da transação confirmar.
+      const feito = await db.$transaction(async (tx) => {
+        const registrar = (dados: { movimentacaoId?: string; contaId?: string; fitId?: string }) =>
+          tx.importacaoLinha.create({ data: { importacaoId: importacao.id, ...dados } });
+
+        if (linha.ignorarPermanentemente) {
+          // Não vira lançamento nenhum — só grava a chave de dedup, pra esta
+          // linha nunca mais aparecer como candidata numa reimportação futura.
+          await registrar({ contaId: input.contaId, fitId: linha.id });
+          return { criadas: 0, conciliadas: 0, ignoradas: 1 };
+        }
+
+        if (linha.ehTransferencia && linha.contaTransferenciaId) {
+          // Um crédito/débito do extrato que na verdade é dinheiro migrando
+          // entre contas da própria empresa — vira as duas pernas de uma
+          // transferência em vez de um lançamento comum. DESPESA = saiu desta
+          // conta rumo à outra; RECEITA = entrou nesta vinda da outra.
+          const outraContaId = linha.contaTransferenciaId;
+          const contaOrigemId = linha.tipo === "DESPESA" ? input.contaId : outraContaId;
+          const contaDestinoId = linha.tipo === "DESPESA" ? outraContaId : input.contaId;
+
+          const [contaOrigem, contaDestino] = await Promise.all([
+            tx.conta.findFirstOrThrow({ where: { id: contaOrigemId, empresaId } }),
+            tx.conta.findFirstOrThrow({ where: { id: contaDestinoId, empresaId } }),
+          ]);
+
+          const comum = {
+            empresaId,
+            valorCentavos: linha.valorCentavos,
+            status: "CONCILIADO" as const,
+            data: linha.data,
+            dataCompetencia: linha.data,
+            transferenciaId: crypto.randomUUID(),
+          };
+          // Texto cru do banco e `origemFitId` (chave de dedup) só na perna da
+          // conta que está sendo importada — a outra é sintética.
+          const doExtrato = (contaId: string) =>
+            contaId === input.contaId
+              ? { descricaoOriginal: linha.descricaoOriginal, origemFitId: linha.id }
+              : { descricaoOriginal: null, origemFitId: null };
+
+          const movOrigem = await tx.movimentacao.create({
             data: {
-              empresaId,
+              ...comum,
+              ...doExtrato(contaOrigemId),
               contaId: contaOrigemId,
               descricao: linha.descricao || `Transferência para ${contaDestino.nome}`,
-              // Só a perna importada carrega o texto cru do banco — a outra
-              // é sintética, nunca veio de um extrato de verdade.
-              descricaoOriginal: contaOrigemId === input.contaId ? linha.descricaoOriginal : null,
               tipo: "DESPESA",
-              valorCentavos: linha.valorCentavos,
-              status: "CONCILIADO",
-              data: linha.data,
-              dataCompetencia: linha.data,
-              transferenciaId,
-              // origemFitId só na perna da conta que está sendo importada —
-              // é a chave de dedup, a outra perna é sintética.
-              origemFitId: contaOrigemId === input.contaId ? linha.id : null,
             },
-          }),
-          db.movimentacao.create({
+          });
+          const movDestino = await tx.movimentacao.create({
             data: {
-              empresaId,
+              ...comum,
+              ...doExtrato(contaDestinoId),
               contaId: contaDestinoId,
               descricao: linha.descricao || `Transferência de ${contaOrigem.nome}`,
-              descricaoOriginal: contaDestinoId === input.contaId ? linha.descricaoOriginal : null,
               tipo: "RECEITA",
-              valorCentavos: linha.valorCentavos,
-              status: "CONCILIADO",
-              data: linha.data,
-              dataCompetencia: linha.data,
-              transferenciaId,
-              origemFitId: contaDestinoId === input.contaId ? linha.id : null,
             },
-          }),
-        ]);
+          });
 
-        const movImportada = contaOrigemId === input.contaId ? movOrigem : movDestino;
-        await db.importacaoLinha.create({
-          data: { importacaoId: importacao.id, movimentacaoId: movImportada.id },
-        });
-        criadas++;
-      } else if (linha.divisao && linha.divisao.length > 0) {
-        // Um pagamento único do extrato cobrindo várias despesas: cada parte
-        // vira seu próprio lançamento (ou fecha uma pendência existente),
-        // todas ligadas por `divisaoId` — é o que permite desfazer a
-        // conciliação em cascata depois (ver `desfazerConciliacao`).
-        const divisaoId = crypto.randomUUID();
-        const idsCriados: string[] = [];
-        for (const parte of linha.divisao) {
-          const mov = parte.fechaPendenciaId
-            ? await db.movimentacao.update({
-                where: { id: parte.fechaPendenciaId },
+          const movImportada = contaOrigemId === input.contaId ? movOrigem : movDestino;
+          await registrar({ movimentacaoId: movImportada.id });
+          return { criadas: 1, conciliadas: 0, ignoradas: 0 };
+        }
+
+        if (partes.length > 0) {
+          // Um pagamento único do extrato cobrindo várias despesas: cada parte
+          // vira seu próprio lançamento (ou fecha uma pendência existente),
+          // todas ligadas por `divisaoId` — é o que permite desfazer a
+          // conciliação em cascata depois (ver `desfazerConciliacao`).
+          const divisaoId = crypto.randomUUID();
+          const ids: string[] = [];
+          let fechadas = 0;
+          for (const parte of partes) {
+            const campos = {
+              categoriaId: parte.categoriaId,
+              contatoId: parte.contatoId,
+              descricao: parte.descricao,
+              status: "CONCILIADO" as const,
+              data: dataCaixa,
+              divisaoId,
+            };
+            if (parte.fechaPendenciaId) {
+              ids.push(
+                await fecharPendencia(
+                  tx,
+                  { ...alvo, id: parte.fechaPendenciaId },
+                  { ...campos, ...competenciaAoFechar },
+                ),
+              );
+              fechadas++;
+            } else {
+              const mov = await tx.movimentacao.create({
                 data: {
-                  status: "CONCILIADO",
-                  data: linha.data,
-                  divisaoId,
-                  categoriaId: parte.categoriaId,
-                  contatoId: parte.contatoId,
-                  descricao: parte.descricao,
-                },
-              })
-            : await db.movimentacao.create({
-                data: {
-                  empresaId,
-                  contaId: input.contaId,
-                  categoriaId: parte.categoriaId,
-                  contatoId: parte.contatoId,
-                  descricao: parte.descricao,
-                  tipo: linha.tipo,
+                  ...alvo,
+                  ...campos,
                   valorCentavos: parte.valorCentavos,
-                  status: "CONCILIADO",
-                  data: linha.data,
                   dataCompetencia: linha.data,
-                  divisaoId,
                 },
               });
-          idsCriados.push(mov.id);
-          if (parte.fechaPendenciaId) conciliadas++;
-          else criadas++;
+              ids.push(mov.id);
+            }
+          }
+          // `origemFitId` (chave de dedup) só numa das partes — as outras
+          // ficam null, senão a constraint [contaId, origemFitId] rejeitaria.
+          await tx.movimentacao.update({ where: { id: ids[0] }, data: { origemFitId: linha.id } });
+          for (const movimentacaoId of ids) await registrar({ movimentacaoId });
+          return { criadas: ids.length - fechadas, conciliadas: fechadas, ignoradas: 0 };
         }
-        // `origemFitId` (chave de dedup) só numa das partes — as outras
-        // ficam null, senão a constraint [contaId, origemFitId] rejeitaria.
-        await db.movimentacao.update({
-          where: { id: idsCriados[0] },
-          data: { origemFitId: linha.id },
-        });
-        for (const movId of idsCriados) {
-          await db.importacaoLinha.create({
-            data: { importacaoId: importacao.id, movimentacaoId: movId },
-          });
+
+        if (linha.status === "CONCILIAVEL" && linha.conciliaCom) {
+          const id = await fecharPendencia(
+            tx,
+            { ...alvo, id: linha.conciliaCom.id },
+            {
+              status: "CONCILIADO",
+              data: dataCaixa,
+              ...competenciaAoFechar,
+              origemFitId: linha.id,
+              categoriaId: linha.categoriaId,
+              contatoId: linha.contatoId,
+              descricao: linha.descricao,
+              // Pendência nasceu manual, sem descrição de banco — agora que
+              // uma linha de extrato está fechando ela, passa a ter uma.
+              descricaoOriginal: linha.descricaoOriginal,
+            },
+          );
+          await registrar({ movimentacaoId: id });
+          return { criadas: 0, conciliadas: 1, ignoradas: 0 };
         }
-      } else if (linha.status === "CONCILIAVEL" && linha.conciliaCom) {
-        const mov = await db.movimentacao.update({
-          where: { id: linha.conciliaCom.id },
+
+        const mov = await tx.movimentacao.create({
           data: {
-            status: "CONCILIADO",
-            data: linha.data,
-            origemFitId: linha.id,
-            categoriaId: linha.categoriaId,
-            contatoId: linha.contatoId,
-            descricao: linha.descricao,
-            // Pendência nasceu manual, sem descrição de banco — agora que
-            // uma linha de extrato está fechando ela, passa a ter uma.
-            descricaoOriginal: linha.descricaoOriginal,
-          },
-        });
-        await db.importacaoLinha.create({
-          data: { importacaoId: importacao.id, movimentacaoId: mov.id },
-        });
-        conciliadas++;
-      } else {
-        const mov = await db.movimentacao.create({
-          data: {
-            empresaId,
-            contaId: input.contaId,
+            ...alvo,
             categoriaId: linha.categoriaId,
             contatoId: linha.contatoId,
             descricao: linha.descricao,
             descricaoOriginal: linha.descricaoOriginal,
-            tipo: linha.tipo,
             valorCentavos: linha.valorCentavos,
             status: "CONCILIADO",
-            data: linha.data,
+            data: dataCaixa,
             dataCompetencia: linha.data,
             origemFitId: linha.id,
           },
         });
-        await db.importacaoLinha.create({
-          data: { importacaoId: importacao.id, movimentacaoId: mov.id },
-        });
-        criadas++;
+        await registrar({ movimentacaoId: mov.id });
+        return { criadas: 1, conciliadas: 0, ignoradas: 0 };
+      });
+
+      resultado.criadas += feito.criadas;
+      resultado.conciliadas += feito.conciliadas;
+      resultado.ignoradas += feito.ignoradas;
+    } catch (erro) {
+      // Só a chave de dedup (contaId + origemFitId) significa "já importado" —
+      // acontece se o mesmo extrato foi confirmado entre a revisão e agora.
+      if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
+        resultado.duplicadas++;
+        continue;
       }
-    } catch {
-      // Chave de dedup (contaId + origemFitId) bateu com algo já importado
-      // entre a revisão e a confirmação — pula em vez de derrubar o resto.
+      console.error(`[importar] falha na linha ${linha.id} da importação ${importacao.id}:`, erro);
+      resultado.falhas.push({
+        descricao: linha.descricaoOriginal,
+        data: linha.data,
+        valorCentavos: linha.valorCentavos,
+        tipo: linha.tipo,
+        motivo: erro instanceof FalhaDeLinha ? erro.message : "Não foi possível gravar.",
+      });
     }
   }
 
   revalidatePath("/movimentacoes");
   revalidatePath("/");
 
-  return { criadas, conciliadas, ignoradas };
+  return resultado;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { PassoConfirmacao } from "@/features/importar/passo-confirmacao";
 import { PassoRevisao } from "@/features/importar/passo-revisao";
@@ -189,6 +190,10 @@ export function WizardImportacao({
       setPasso("confirmacao");
       // Já foi gravado — não é mais "revisão em andamento" pra restaurar.
       setResumo(null);
+    } catch {
+      // A revisão continua na tela — repetir é seguro, o que já entrou é
+      // barrado pela chave de dedup.
+      toast.error("Não consegui concluir a importação. Tente de novo.");
     } finally {
       setConfirmando(false);
     }
@@ -239,6 +244,7 @@ export function WizardImportacao({
           arquivoNome={resumo.arquivoNome}
           contaAtualId={resumo.conta.id}
           contaAtualNome={resumo.conta.nome}
+          contaEhCartao={resumo.conta.tipo === "CARTAO"}
           linhas={resumo.linhas}
           pendenciasAbertas={resumo.pendenciasAbertas}
           contas={contas}

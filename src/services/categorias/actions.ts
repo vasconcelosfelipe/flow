@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db";
+import { exigirDoEspaco } from "@/lib/pertencimento";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
 import type { FormularioCategoria } from "@/services/categorias/dto";
@@ -37,6 +38,7 @@ async function heredadoDaMae(empresaId: string, dados: FormularioCategoria) {
 
 export async function criarCategoria(dados: FormularioCategoria) {
   const empresaId = await obterEmpresa();
+  await exigirDoEspaco(empresaId, { categorias: [dados.categoriaPaiId] });
   const { linhaDreId, icone, cor } = await heredadoDaMae(empresaId, dados);
   const categoria = await db.categoria.create({
     data: {
@@ -55,6 +57,7 @@ export async function criarCategoria(dados: FormularioCategoria) {
 
 export async function editarCategoria(id: string, dados: FormularioCategoria) {
   const empresaId = await obterEmpresa();
+  await exigirDoEspaco(empresaId, { categorias: [dados.categoriaPaiId] });
   const { linhaDreId, icone, cor } = await heredadoDaMae(empresaId, dados);
   await db.categoria.update({
     where: { id, empresaId },
