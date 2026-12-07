@@ -10,7 +10,7 @@ import { ErroDaApi } from "@/services/sol/http";
 const LIMITE_EM_24H = 10;
 
 /** Para comparar nomes sem diferenciar maiúsculas, acentos e espaços. */
-const comparavel = (nome: string) =>
+export const comparavel = (nome: string) =>
   nome.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 function lerPedido(corpo: unknown) {

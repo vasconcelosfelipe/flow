@@ -89,6 +89,11 @@ direto). Mutação sempre via Server Action terminando em
 
 ## API da Sol (`/api/sol`)
 
+- Consultas `saldos`, `faturas` e `gastos` (`services/sol/consultas.ts`) só
+  leem. Gasto "por compra": à vista no dia da compra; parcela e fatura
+  consolidada no mês anterior ao vencimento (a data que o banco dá à parcela
+  muda quando ela é faturada). A tela continua agrupando pelo vencimento.
+
 - Agente externo que concilia a caixa de entrada. Contrato em
   `Sol-Agent/docs/API-SOL.md` — mudança de formato se combina antes com a
   sessão da Sol.

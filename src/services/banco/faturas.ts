@@ -34,7 +34,7 @@ type ItemDoCartao = {
 type Pagamento = { data: Date; valorCentavos: number };
 
 /** Crédito no cartão com estes termos é pagamento; os demais são estornos. */
-const PAGAMENTO_NO_CARTAO = /\bPA?G(AMEN)?TO\b/i;
+export const PAGAMENTO_NO_CARTAO = /\bPA?G(AMEN)?TO\b/i;
 
 /** Faturas se agrupam por mês: o dia pode variar entre banco e ciclo. */
 export const mesDaFatura = (vencimento: Date) => vencimento.toISOString().slice(0, 7);
@@ -95,6 +95,11 @@ export function calcularFaturas(
           pagoCentavos >= fatura.totalCentavos ? "PAGA" : pagoCentavos > 0 ? "PARCIAL" : "ABERTA",
       };
     });
+}
+
+/** As que importam agora: de um mês atrás em diante, até três. */
+export function faturasEmFoco(faturas: SituacaoDaFatura[], hoje = new Date()) {
+  return faturas.filter((f) => +f.vencimento >= +hoje - 31 * 86_400_000).slice(0, 3);
 }
 
 export function textoDaFatura(fatura: SituacaoDaFatura, hoje = new Date()): string {

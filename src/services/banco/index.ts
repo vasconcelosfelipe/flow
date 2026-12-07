@@ -8,6 +8,7 @@ import type { CaixaDeEntrada, ContaDaCaixa, EstadoDaSincronizacao } from "@/serv
 import {
   cartaoPagoPor,
   faturasDosCartoes,
+  faturasEmFoco,
   mesDaFatura,
   textoDaFatura,
 } from "@/services/banco/faturas";
@@ -33,7 +34,7 @@ export async function contarAguardando(empresaId: string): Promise<number> {
   });
 }
 
-async function estadoDaSincronizacao(empresaId: string): Promise<EstadoDaSincronizacao> {
+export async function estadoDaSincronizacao(empresaId: string): Promise<EstadoDaSincronizacao> {
   const [emAndamento, ultima, ultimaBoa] = await Promise.all([
     db.sincronizacao.count({ where: { empresaId, situacao: { in: ["PEDIDA", "RODANDO"] } } }),
     db.sincronizacao.findFirst({
@@ -212,11 +213,10 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
       id: v.id,
       conta: { id: v.conta.id, nome: v.conta.nome, cor: v.conta.cor, tipo: v.conta.tipo },
       linhas,
-      // As que importam agora: de um mês atrás em diante.
-      faturas: (faturas.get(v.contaId) ?? [])
-        .filter((f) => +f.vencimento >= Date.now() - 31 * 86_400_000)
-        .slice(0, 3)
-        .map((f) => ({ ...f, texto: textoDaFatura(f) })),
+      faturas: faturasEmFoco(faturas.get(v.contaId) ?? []).map((f) => ({
+        ...f,
+        texto: textoDaFatura(f),
+      })),
       pendenciasAbertas: pendencias.map((p) => mapearMovimentacao(p)),
       conferencia:
         cartao || v.saldoBancoCentavos === null
