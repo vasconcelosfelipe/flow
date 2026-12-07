@@ -25,7 +25,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.next({ request: { headers: fixedHeaders } });
   }
 
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+  // A API da Sol não usa sessão: cada rota confere o token (`services/sol/http`).
+  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p)) || pathname.startsWith("/api/sol/")) {
     return NextResponse.next();
   }
 

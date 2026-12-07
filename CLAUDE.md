@@ -80,6 +80,18 @@ direto). Mutação sempre via Server Action terminando em
 - Regras em `sincronizador/regras.ts` (puras). Não há como testar sem dados:
   rode o `sincronizar` contra um banco descartável.
 
+## API da Sol (`/api/sol`)
+
+- Agente externo que concilia a caixa de entrada. Contrato em
+  `Sol-Agent/docs/API-SOL.md` — mudança de formato se combina antes com a
+  sessão da Sol.
+- Sem sessão: o middleware libera o prefixo e **toda rota passa por
+  `responder`** (`services/sol/http.ts`), que confere o token (só o hash fica
+  no `.env`) e fixa o espaço. Sem `SOL_TOKEN_HASH` a API está desligada.
+- Só confirma e desfaz o que ela mesma confirmou (`AcaoSol`). Não criar rota
+  que edite, apague ou ignore sem pedido do usuário.
+- Token: `deploy/gerar-token-sol.sh` na VPS; nunca imprimir o valor.
+
 ## Espaço: empresarial vs. pessoal
 
 `Empresa.tipo: TipoEmpresa` (`EMPRESA`/`PESSOA_FISICA`, rótulos

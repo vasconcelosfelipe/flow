@@ -50,7 +50,7 @@ async function estadoDaSincronizacao(empresaId: string): Promise<EstadoDaSincron
 
 export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
   const incluir = { categoria: true, conta: true, contato: true } as const;
-  const [vinculos, sincronizacao, avisos] = await Promise.all([
+  const [vinculos, sincronizacao, avisos, daSol] = await Promise.all([
     db.contaBanco.findMany({
       where: { empresaId, conta: { ativa: true } },
       include: {
@@ -71,6 +71,20 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
       where: { aviso: { not: null }, contaBanco: { empresaId } },
       include: { contaBanco: { include: { conta: { select: { nome: true } } } } },
       orderBy: { data: "desc" },
+    }),
+    db.lancamentoBanco.findMany({
+      where: {
+        contaBanco: { empresaId },
+        confirmadoPor: "SOL",
+        situacao: "CONFIRMADO",
+        atualizadoEm: { gte: new Date(Date.now() - 7 * 86_400_000) },
+      },
+      include: {
+        contaBanco: { include: { conta: { select: { nome: true } } } },
+        movimentacao: { include: { categoria: true } },
+      },
+      orderBy: { atualizadoEm: "desc" },
+      take: 50,
     }),
   ]);
 
@@ -189,6 +203,17 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
       descricao: a.descricao,
       data: a.data,
       texto: a.aviso!,
+    })),
+    feitosPelaSol: daSol.map((l) => ({
+      id: l.id,
+      contaNome: l.contaBanco.conta.nome,
+      descricao: l.descricao,
+      data: l.data,
+      tipo: l.tipo,
+      valorCentavos: l.valorCentavos,
+      decisao: l.movimentacao?.transferenciaId
+        ? "Transferência entre contas"
+        : (l.movimentacao?.categoria?.nome ?? "Sem categoria"),
     })),
     faltamSugestoes: casadas.some(({ v, casamentos }) =>
       v.lancamentos.some((l) => !l.sugeridoEm && !casamentos.has(l.id) && !pares.has(l.id)),

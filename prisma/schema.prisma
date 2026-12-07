@@ -109,6 +109,7 @@ model Empresa {
   recorrencias   Regra[]
   contasBanco    ContaBanco[]
   sincronizacoes Sincronizacao[]
+  acoesSol       AcaoSol[]
 
   @@map("empresas")
 }
@@ -450,6 +451,8 @@ model LancamentoBanco {
   removidoEm       DateTime?
   situacao         SituacaoLancamentoBanco @default(AGUARDANDO)
   movimentacaoId   String?
+  // "SOL" quando quem confirmou foi o agente, pela API; null = a pessoa.
+  confirmadoPor    String?
   // Mudança que o banco fez depois da confirmação e não foi aplicada sozinha.
   aviso            String?
   categoriaSugeridaId String?
@@ -461,6 +464,7 @@ model LancamentoBanco {
 
   contaBanco   ContaBanco    @relation(fields: [contaBancoId], references: [id], onDelete: Cascade)
   movimentacao Movimentacao? @relation(fields: [movimentacaoId], references: [id], onDelete: SetNull)
+  acoesSol     AcaoSol[]
 
   @@index([contaBancoId, situacao])
   @@index([movimentacaoId])
@@ -485,6 +489,26 @@ model Sincronizacao {
 
   @@index([empresaId, criadaEm])
   @@map("sincronizacoes")
+}
+
+// Registro do que a Sol confirmou pela API — com o necessário para desfazer.
+model AcaoSol {
+  id                String    @id @default(cuid())
+  empresaId         String
+  lancamentoBancoId String
+  // Item da outra conta, quando a confirmação foi uma transferência.
+  parLancamentoId   String?
+  escolha           Json
+  desfazer          Json
+  criadaEm          DateTime  @default(now())
+  desfeitaEm        DateTime?
+
+  empresa    Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  lancamento LancamentoBanco @relation(fields: [lancamentoBancoId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, criadaEm])
+  @@index([lancamentoBancoId])
+  @@map("acoes_sol")
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -24,6 +24,18 @@ export type AvisoDoBanco = {
   texto: string;
 };
 
+/** O que a Sol confirmou pela API nos últimos dias, para a pessoa conferir. */
+export type FeitoPelaSol = {
+  id: string;
+  contaNome: string;
+  descricao: string;
+  data: Date;
+  tipo: "RECEITA" | "DESPESA";
+  valorCentavos: Centavos;
+  /** O que ela decidiu, em palavras. */
+  decisao: string;
+};
+
 export type EstadoDaSincronizacao = {
   /** Há um pedido esperando ou rodando. */
   emAndamento: boolean;
@@ -38,6 +50,7 @@ export type EstadoDaSincronizacao = {
 export type CaixaDeEntrada = {
   contas: ContaDaCaixa[];
   avisos: AvisoDoBanco[];
+  feitosPelaSol: FeitoPelaSol[];
   sincronizacao: EstadoDaSincronizacao;
   /** Há itens para os quais ainda não se tentou sugerir categoria. */
   faltamSugestoes: boolean;

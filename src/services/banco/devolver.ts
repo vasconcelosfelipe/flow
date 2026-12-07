@@ -8,6 +8,6 @@ import { db } from "@/lib/db";
 export async function devolverParaCaixa(movimentacaoIds: string[]) {
   await db.lancamentoBanco.updateMany({
     where: { movimentacaoId: { in: movimentacaoIds }, situacao: "CONFIRMADO" },
-    data: { situacao: "AGUARDANDO", movimentacaoId: null, aviso: null },
+    data: { situacao: "AGUARDANDO", movimentacaoId: null, aviso: null, confirmadoPor: null },
   });
 }

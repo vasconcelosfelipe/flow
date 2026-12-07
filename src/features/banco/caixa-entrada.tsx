@@ -165,6 +165,31 @@ export function CaixaEntrada({
         </ul>
       )}
 
+      {caixa.feitosPelaSol.length > 0 && (
+        <details className="rounded-2xl border border-line bg-surface shadow-card">
+          <summary className="cursor-pointer p-4 text-corpo font-medium text-ink">
+            Confirmados pela Sol nos últimos 7 dias ({caixa.feitosPelaSol.length})
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {caixa.feitosPelaSol.map((f) => (
+              <li key={f.id} className="flex items-start gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-micro text-ink">{f.descricao}</p>
+                  <p className="text-nano text-ink-muted">
+                    {f.contaNome} · {formatarData(f.data)} · {f.decisao}
+                  </p>
+                </div>
+                <AmountText
+                  centavos={f.tipo === "DESPESA" ? -f.valorCentavos : f.valorCentavos}
+                  tamanho="sm"
+                  className="shrink-0"
+                />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {falhas.length > 0 && (
         <div role="alert" className="rounded-2xl border border-line bg-surface p-4 shadow-card">
           <p className="text-micro font-semibold text-negative-text">
