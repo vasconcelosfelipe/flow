@@ -9,8 +9,11 @@ import { sincronizar } from "@/sincronizador/sincronizar";
 
 const INTERVALO_MS = 30_000;
 const HORA_MS = 3_600_000;
-/** 06:00 em Brasília. */
-const HORA_UTC_DIARIA = 9;
+/**
+ * 12:55 em Brasília: logo depois da atualização diária do Meu Pluggy (por volta
+ * de 12:40) e antes de a Sol olhar as pendências, às 13:00.
+ */
+const HORARIO_UTC_DIARIO = { hora: 15, minuto: 55 };
 
 const config = {
   clientId: process.env.PLUGGY_CLIENT_ID?.trim(),
@@ -28,10 +31,10 @@ const faltando = [
   !config.espacoId && "PLUGGY_ESPACO_ID",
 ].filter(Boolean);
 
-/** Última meia-volta das 06:00 que já passou. */
+/** Último horário diário que já passou. */
 function inicioDoCiclo(agora: Date): Date {
   const hoje = new Date(agora);
-  hoje.setUTCHours(HORA_UTC_DIARIA, 0, 0, 0);
+  hoje.setUTCHours(HORARIO_UTC_DIARIO.hora, HORARIO_UTC_DIARIO.minuto, 0, 0);
   return hoje <= agora ? hoje : new Date(hoje.getTime() - 24 * HORA_MS);
 }
 
@@ -44,13 +47,18 @@ async function proximaExecucao(espacoId: string) {
   if (pedida) return pedida;
 
   const agora = new Date();
+  const ciclo = inicioDoCiclo(agora);
   const feita = await db.sincronizacao.findFirst({
-    where: { empresaId: espacoId, situacao: "OK", criadaEm: { gte: inicioDoCiclo(agora) } },
+    where: { empresaId: espacoId, situacao: "OK", criadaEm: { gte: ciclo } },
   });
   if (feita) return null;
-  // Falhou há pouco: espera uma hora antes de insistir.
+  // Falhou há pouco: espera uma hora antes de insistir. Só conta o que é deste
+  // ciclo — um "Atualizar agora" de antes do horário não adia a passada diária.
   const recente = await db.sincronizacao.findFirst({
-    where: { empresaId: espacoId, criadaEm: { gte: new Date(agora.getTime() - HORA_MS) } },
+    where: {
+      empresaId: espacoId,
+      criadaEm: { gte: new Date(Math.max(ciclo.getTime(), agora.getTime() - HORA_MS)) },
+    },
   });
   if (recente) return null;
   return db.sincronizacao.create({ data: { empresaId: espacoId } });

@@ -68,8 +68,9 @@ direto). Mutação sempre via Server Action terminando em
   `GET`.
 - Ele cria as contas (`ContaBanco` liga à `Conta`) e enche a caixa de entrada
   (`LancamentoBanco`). **Nunca cria `Movimentacao`**: isso é só pela revisão em
-  `/caixa-de-entrada`. Roda às 06:00 de Brasília; "Atualizar agora" apenas
-  grava um pedido em `Sincronizacao`.
+  `/caixa-de-entrada`. Roda às 12:55 de Brasília (o Meu Pluggy atualiza os
+  bancos por volta de 12:40, e a Sol consulta as pendências às 13:00);
+  "Atualizar agora" apenas grava um pedido em `Sincronizacao`.
 - OFX e caixa de entrada gravam pelo mesmo `services/importacao/nucleo.ts` e
   casam por `casamento.ts` — regra nova de gravação entra ali.
 - `origemFitId` de lançamento do banco é o id da Pluggy. Excluir ou desfazer
