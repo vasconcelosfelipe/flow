@@ -135,11 +135,40 @@ export function CaixaEntrada({
 
   return (
     <div className="space-y-4">
-      <Sincronizacao
-        estado={caixa.sincronizacao}
-        ocupado={pedindo || emAndamento}
-        aoAtualizar={atualizarAgora}
-      />
+      {/* Sem Pluggy, os itens só chegam pelo extrato que a Sol envia. */}
+      {caixa.sincronizacao.pelaPluggy && (
+        <Sincronizacao
+          estado={caixa.sincronizacao}
+          ocupado={pedindo || emAndamento}
+          aoAtualizar={atualizarAgora}
+        />
+      )}
+
+      {caixa.importacoesDaSol.length > 0 && (
+        <details className="rounded-2xl border border-line bg-surface shadow-card">
+          <summary className="cursor-pointer p-4 text-corpo font-medium text-ink">
+            Extratos enviados pela Sol nos últimos 7 dias ({caixa.importacoesDaSol.length})
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {caixa.importacoesDaSol.map((i) => (
+              <li key={i.id} className="px-4 py-3">
+                <p className="truncate text-micro text-ink">{i.arquivo}</p>
+                <p className="text-nano text-ink-muted">
+                  {[
+                    i.contaNome,
+                    i.de && i.ate && `${formatarData(i.de)} a ${formatarData(i.ate)}`,
+                    `${i.novas} ${i.novas === 1 ? "nova" : "novas"}`,
+                    i.repetidas > 0 && `${i.repetidas} já ${i.repetidas === 1 ? "existia" : "existiam"}`,
+                    `enviado em ${quando(i.em)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {caixa.avisos.length > 0 && (
         <ul className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-card">

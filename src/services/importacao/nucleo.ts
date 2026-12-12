@@ -351,5 +351,20 @@ export async function gravarLinhas({
     }
   }
 
+  if (formato === "OFX") {
+    const datas = linhas.map((l) => l.data.getTime());
+    await db.importacao.update({
+      where: { id: importacao.id },
+      data: {
+        origem: "tela",
+        contaId: conta.id,
+        periodoDe: datas.length ? new Date(Math.min(...datas)) : null,
+        periodoAte: datas.length ? new Date(Math.max(...datas)) : null,
+        novas: resultado.criadas + resultado.conciliadas,
+        repetidas: resultado.duplicadas,
+      },
+    });
+  }
+
   return resultado;
 }

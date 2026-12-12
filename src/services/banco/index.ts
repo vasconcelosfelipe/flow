@@ -34,8 +34,19 @@ export async function contarAguardando(empresaId: string): Promise<number> {
   });
 }
 
+/** Conta ligada por extrato OFX enviado pela Sol, não pela Pluggy. */
+export const ehPorExtrato = (v: { pluggyContaId: string }) => v.pluggyContaId.startsWith("ofx:");
+
+/** O espaço tem alguma conta lida pela Pluggy? Só aí existe "Atualizar agora". */
+export async function temPluggy(empresaId: string): Promise<boolean> {
+  const contas = await db.contaBanco.count({
+    where: { empresaId, NOT: { pluggyContaId: { startsWith: "ofx:" } } },
+  });
+  return contas > 0;
+}
+
 export async function estadoDaSincronizacao(empresaId: string): Promise<EstadoDaSincronizacao> {
-  const [emAndamento, ultima, ultimaBoa] = await Promise.all([
+  const [emAndamento, ultima, ultimaBoa, pelaPluggy] = await Promise.all([
     db.sincronizacao.count({ where: { empresaId, situacao: { in: ["PEDIDA", "RODANDO"] } } }),
     db.sincronizacao.findFirst({
       where: { empresaId, situacao: { in: ["OK", "ERRO"] } },
@@ -45,8 +56,10 @@ export async function estadoDaSincronizacao(empresaId: string): Promise<EstadoDa
       where: { empresaId, situacao: "OK" },
       orderBy: { criadaEm: "desc" },
     }),
+    temPluggy(empresaId),
   ]);
   return {
+    pelaPluggy,
     emAndamento: emAndamento > 0,
     ultimaEm: ultima?.terminadaEm ?? null,
     falhou: ultima?.situacao === "ERRO",
@@ -95,6 +108,11 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
     }),
   ]);
 
+  const extratosDaSol = await db.importacao.findMany({
+    where: { empresaId, origem: "sol", criadoEm: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+    orderBy: { criadoEm: "desc" },
+    take: 20,
+  });
   const criadas = await db.acaoSol.findMany({
     where: {
       empresaId,
@@ -132,6 +150,9 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
             divisaoId: null,
             // Já ligado a outro item do banco não pode ser o mesmo gasto.
             lancamentosBanco: { none: {} },
+            // Conta por extrato: o que veio de outro OFX do mesmo banco tem
+            // outro FITID, então é outra transação (a repetida nem entra).
+            ...(ehPorExtrato(v) ? { origemFitId: null } : {}),
           },
           include: incluir,
         }),
@@ -259,6 +280,16 @@ export async function montarCaixa(empresaId: string): Promise<CaixaDeEntrada> {
         : (l.movimentacao?.categoria?.nome ?? "Sem categoria"),
     })),
     categoriasDaSol: categoriasDaSol.map((c) => c.nome),
+    importacoesDaSol: extratosDaSol.map((i) => ({
+      id: i.id,
+      em: i.criadoEm,
+      arquivo: i.nomeArquivo,
+      contaNome: vinculos.find((v) => v.contaId === i.contaId)?.conta.nome ?? null,
+      de: i.periodoDe,
+      ate: i.periodoAte,
+      novas: i.novas ?? 0,
+      repetidas: i.repetidas ?? 0,
+    })),
     faltamSugestoes: casadas.some(({ v, casamentos }) =>
       v.lancamentos.some((l) => !l.sugeridoEm && !casamentos.has(l.id) && !pares.has(l.id)),
     ),

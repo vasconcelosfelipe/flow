@@ -107,6 +107,20 @@ direto). Mutação sempre via Server Action terminando em
   (10 por dia, sem repetir nome). Não criar rota que edite, apague ou ignore
   sem pedido do usuário.
 - Token: `deploy/gerar-token-sol.sh` na VPS; nunca imprimir o valor.
+- **Um token por espaço** (`Sol-Agent/docs/API-SOL-PUSH.md`): pares do `.env`
+  com o mesmo sufixo — `SOL_TOKEN_HASH`/`SOL_ESPACO_ID` (pessoal, só aceita
+  `PESSOA_FISICA`) e `SOL_TOKEN_HASH_PUSH`/`SOL_ESPACO_ID_PUSH` (gerado por
+  `deploy/gerar-token-sol-espaco.sh PUSH <id>`). Cada token só vê o seu espaço.
+- `POST /importar-ofx` (`services/sol/importar-ofx.ts`): o extrato vira itens
+  da caixa de entrada, nunca lançamento. A conta fica ligada por um
+  `ContaBanco` com `pluggyContaId = "ofx:<BANKID>:<ACCTID>"` e
+  `pluggyItemId = "ofx"` (o sincronizador não lê; sem Pluggy a tela esconde
+  "Atualizar agora"). O item guarda o FITID cru, igual ao `origemFitId` da tela
+  — dedup cruza as duas origens. FITID do Inter é data + sequência do dia:
+  repete entre contas (ganha prefixo `ofx:<contaId>:`) e pode renumerar dia
+  aberto (dedup tolera mesmo dia/valor/tipo/texto). `Importacao.origem`
+  ("tela"/"sol") + conta/período/novas/repetidas; `LancamentoBanco.importacaoId`
+  marca o que veio de cada extrato.
 
 ## Espaço: empresarial vs. pessoal
 

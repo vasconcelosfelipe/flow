@@ -51,7 +51,7 @@ export async function processarArquivoOfx(
   const fitIds = transacoes.map((t) => t.fitId);
   const incluir = { categoria: true, conta: true, contato: true } as const;
 
-  const [existentes, ignoradas, pendencias, jaLancadas] = await Promise.all([
+  const [existentes, ignoradas, pendencias, jaLancadas, naCaixa] = await Promise.all([
     // Só CONCILIADO conta como "já importada" — é o único status que deveria
     // ter origemFitId de verdade. Uma movimentação que saiu de CONCILIADO (por
     // desfazer, por exclusão, ou por edição direta do status) não deve travar
@@ -93,9 +93,20 @@ export async function processarArquivoOfx(
           include: incluir,
         })
       : [],
+    // Extrato que a Sol já enviou: a linha espera na caixa de entrada, e
+    // lançá-la aqui também duplicaria.
+    conta.vinculoBanco
+      ? db.lancamentoBanco.findMany({
+          where: { contaBancoId: conta.vinculoBanco.id, pluggyId: { in: fitIds } },
+          select: { pluggyId: true },
+        })
+      : [],
   ]);
 
-  const fitIdsExistentes = new Set(existentes.map((e) => e.origemFitId));
+  const fitIdsExistentes = new Set([
+    ...existentes.map((e) => e.origemFitId),
+    ...naCaixa.map((i) => i.pluggyId),
+  ]);
   const fitIdsIgnorados = new Set(ignoradas.map((i) => i.fitId));
   const situacaoAnterior = (fitId: string): StatusLinhaImportacao | null =>
     fitIdsExistentes.has(fitId) ? "DUPLICADA" : fitIdsIgnorados.has(fitId) ? "IGNORADA" : null;

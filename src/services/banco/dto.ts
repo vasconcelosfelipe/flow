@@ -48,6 +48,20 @@ export type EstadoDaSincronizacao = {
   mensagens: string[];
   /** Faz mais de um dia e meio que nenhuma dá certo. */
   atrasada: boolean;
+  /** Alguma conta vem da Pluggy. Sem isso, os itens só chegam por extrato OFX. */
+  pelaPluggy: boolean;
+};
+
+/** Extrato OFX que a Sol enviou, para conferir na tela. */
+export type ImportacaoDaSol = {
+  id: string;
+  em: Date;
+  arquivo: string;
+  contaNome: string | null;
+  de: Date | null;
+  ate: Date | null;
+  novas: number;
+  repetidas: number;
 };
 
 export type FaturaDaCaixa = SituacaoDaFatura & { texto: string };
@@ -58,6 +72,8 @@ export type CaixaDeEntrada = {
   feitosPelaSol: FeitoPelaSol[];
   /** Nomes das categorias que a Sol criou nos últimos 7 dias. */
   categoriasDaSol: string[];
+  /** Extratos que a Sol importou nos últimos 7 dias. */
+  importacoesDaSol: ImportacaoDaSol[];
   sincronizacao: EstadoDaSincronizacao;
   /** Há itens para os quais ainda não se tentou sugerir categoria. */
   faltamSugestoes: boolean;

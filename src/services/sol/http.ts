@@ -2,7 +2,10 @@
  * Porta de entrada da API da Sol (`/api/sol`). O middleware deixa essas rotas
  * passarem sem sessão: cada uma **precisa** passar por `responder`.
  *
- * Sem `SOL_TOKEN_HASH` e `SOL_ESPACO_ID` no ambiente, a API fica desligada.
+ * Cada token é preso a um espaço, em pares do ambiente com o mesmo sufixo:
+ * `SOL_TOKEN_HASH` + `SOL_ESPACO_ID` (o pessoal), `SOL_TOKEN_HASH_PUSH` +
+ * `SOL_ESPACO_ID_PUSH`… O cliente nunca escolhe o espaço: ele vem do token.
+ * Sem nenhum par no ambiente, a API fica desligada.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 
@@ -19,38 +22,67 @@ export class ErroDaApi extends Error {
   }
 }
 
-// Em memória: há uma única instância do app. Tentativa sem token válido tem
-// contagem própria, para um estranho não conseguir esgotar a cota da Sol.
-const janelas = { valida: [] as number[], invalida: [] as number[] };
-const LIMITES = { valida: 60, invalida: 20 };
+// Em memória: há uma única instância do app. Cada token tem a sua cota, e a
+// tentativa sem token válido tem uma à parte, para um estranho não conseguir
+// esgotar a da Sol.
+const janelas = new Map<string, number[]>();
+const LIMITE_VALIDA = 60;
+const LIMITE_INVALIDA = 20;
 
-function dentroDoLimite(tipo: keyof typeof janelas): boolean {
+function dentroDoLimite(chave: string, limite: number): boolean {
   const agora = Date.now();
-  const janela = janelas[tipo];
+  const janela = janelas.get(chave) ?? [];
   while (janela.length > 0 && agora - janela[0] > 60_000) janela.shift();
-  if (janela.length >= LIMITES[tipo]) return false;
+  janelas.set(chave, janela);
+  if (janela.length >= limite) return false;
   janela.push(agora);
   return true;
 }
 
-function tokenConfere(request: Request): boolean {
-  const esperado = process.env.SOL_TOKEN_HASH?.trim().toLowerCase() ?? "";
-  const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!/^[0-9a-f]{64}$/.test(esperado) || !token) return false;
-  return timingSafeEqual(createHash("sha256").update(token).digest(), Buffer.from(esperado, "hex"));
+type TokenConfigurado = { sufixo: string; hash: Buffer; espacoId: string };
+
+/** Pares válidos do ambiente. Par incompleto ou malformado é ignorado. */
+function tokensConfigurados(): TokenConfigurado[] {
+  const tokens: TokenConfigurado[] = [];
+  for (const [chave, valor] of Object.entries(process.env)) {
+    const sufixo = /^SOL_TOKEN_HASH(_[A-Z0-9]+)?$/.exec(chave)?.[1] ?? (chave === "SOL_TOKEN_HASH" ? "" : null);
+    if (sufixo === null) continue;
+    const hash = valor?.trim().toLowerCase() ?? "";
+    const espacoId = process.env[`SOL_ESPACO_ID${sufixo}`]?.trim();
+    if (!/^[0-9a-f]{64}$/.test(hash) || !espacoId) continue;
+    tokens.push({ sufixo, hash: Buffer.from(hash, "hex"), espacoId });
+  }
+  return tokens;
 }
 
-/** O token é preso a um espaço pessoal — o cliente nunca escolhe qual. */
+function tokenDoPedido(request: Request): TokenConfigurado | null {
+  const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!token) return null;
+  const recebido = createHash("sha256").update(token).digest();
+  // Compara com todos, sem parar no primeiro, para o tempo não revelar nada.
+  let achado: TokenConfigurado | null = null;
+  for (const configurado of tokensConfigurados()) {
+    if (timingSafeEqual(recebido, configurado.hash) && !achado) achado = configurado;
+  }
+  return achado;
+}
+
+/** O token é preso a um espaço — o cliente nunca escolhe qual. */
 async function autenticar(request: Request): Promise<string> {
-  if (!tokenConfere(request)) {
-    if (!dentroDoLimite("invalida")) throw new ErroDaApi(429, "Muitas tentativas. Aguarde um minuto.");
+  const token = tokenDoPedido(request);
+  if (!token) {
+    if (!dentroDoLimite("invalida", LIMITE_INVALIDA)) {
+      throw new ErroDaApi(429, "Muitas tentativas. Aguarde um minuto.");
+    }
     throw new ErroDaApi(401, "Acesso não autorizado.");
   }
-  if (!dentroDoLimite("valida")) throw new ErroDaApi(429, "Muitas requisições. Aguarde um minuto.");
+  if (!dentroDoLimite(`valida${token.sufixo}`, LIMITE_VALIDA)) {
+    throw new ErroDaApi(429, "Muitas requisições. Aguarde um minuto.");
+  }
 
-  const id = process.env.SOL_ESPACO_ID?.trim();
-  const espaco = id ? await db.empresa.findUnique({ where: { id } }) : null;
-  if (!espaco || !espaco.ativa || espaco.tipo !== "PESSOA_FISICA") {
+  const espaco = await db.empresa.findUnique({ where: { id: token.espacoId } });
+  // O token sem sufixo nasceu preso ao espaço pessoal: continua só nele.
+  if (!espaco || !espaco.ativa || (token.sufixo === "" && espaco.tipo !== "PESSOA_FISICA")) {
     throw new ErroDaApi(401, "Acesso não autorizado.");
   }
   return espaco.id;

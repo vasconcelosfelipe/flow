@@ -19,21 +19,21 @@ datasource db {
 // ─────────────────────────────────────────────────────────────
 
 model user {
-  id               String   @id @default(cuid())
-  name             String
-  email            String   @unique
-  emailVerified    Boolean  @default(false)
-  image            String?
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  emailVerified   Boolean  @default(false)
+  image           String?
   // campos extras do domínio Flow
-  adminPlataforma  Boolean  @default(false)
-  ativo            Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  adminPlataforma Boolean  @default(false)
+  ativo           Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   sessions         session[]
   accounts         account[]
   membros          MembroEmpresa[]
-  convitesEnviados Convite[]        @relation("ConviteRemetente")
+  convitesEnviados Convite[]       @relation("ConviteRemetente")
 }
 
 model session {
@@ -46,7 +46,7 @@ model session {
   ipAddress String?
   userAgent String?
 
-  user      user     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -67,10 +67,10 @@ model account {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  user                  user      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
   @@unique([accountId, providerId])
+  @@index([userId])
 }
 
 // Tokens de verificação de e-mail e reset de senha
@@ -90,14 +90,14 @@ model verification {
 // ─────────────────────────────────────────────────────────────
 
 model Empresa {
-  id           String   @id @default(cuid())
+  id           String      @id @default(cuid())
   nome         String
-  slug         String   @unique
-  cnpj         String?  @unique
+  slug         String      @unique
+  cnpj         String?     @unique
   tipo         TipoEmpresa @default(EMPRESA)
-  ativa        Boolean  @default(true)
-  criadoEm    DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  ativa        Boolean     @default(true)
+  criadoEm     DateTime    @default(now())
+  atualizadoEm DateTime    @updatedAt
 
   membros        MembroEmpresa[]
   convites       Convite[]
@@ -115,14 +115,14 @@ model Empresa {
 }
 
 model MembroEmpresa {
-  id         String       @id @default(cuid())
-  empresaId  String
-  userId     String
-  papel      PapelMembro
-  criadoEm  DateTime     @default(now())
+  id        String      @id @default(cuid())
+  empresaId String
+  userId    String
+  papel     PapelMembro
+  criadoEm  DateTime    @default(now())
 
-  empresa    Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  usuario    user         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  usuario user    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([empresaId, userId])
   @@index([userId])
@@ -140,12 +140,12 @@ model Convite {
   papel       PapelMembro
   token       String      @unique @default(cuid())
   remetenteId String
-  aceitoEm   DateTime?
-  expiraEm   DateTime
-  criadoEm   DateTime    @default(now())
+  aceitoEm    DateTime?
+  expiraEm    DateTime
+  criadoEm    DateTime    @default(now())
 
-  empresa     Empresa     @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  remetente   user        @relation("ConviteRemetente", fields: [remetenteId], references: [id])
+  empresa   Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  remetente user    @relation("ConviteRemetente", fields: [remetenteId], references: [id])
 
   @@index([empresaId])
   @@map("convites")
@@ -156,46 +156,46 @@ model Convite {
 // ─────────────────────────────────────────────────────────────
 
 model Conta {
-  id           String    @id @default(cuid())
-  empresaId    String
-  nome         String
-  tipo         TipoConta
-  cor          String    @default("#2563EB")
+  id                  String    @id @default(cuid())
+  empresaId           String
+  nome                String
+  tipo                TipoConta
+  cor                 String    @default("#2563EB")
   // Saldo inicial importado; movimentações recalculam o saldo real
-  saldoInicial Int       @default(0)
-  ativa        Boolean   @default(true)
+  saldoInicial        Int       @default(0)
+  ativa               Boolean   @default(true)
   // Só usados quando tipo = CARTAO — dia do mês em que a fatura fecha e
   // em que ela vence, base pro cálculo de em qual ciclo uma compra cai.
   diaFechamento       Int?
   diaVencimentoFatura Int?
-  criadoEm    DateTime  @default(now())
-  atualizadoEm DateTime  @updatedAt
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
 
-  empresa        Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  movimentacoes  Movimentacao[]
-  vinculoBanco   ContaBanco?
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  movimentacoes Movimentacao[]
+  vinculoBanco  ContaBanco?
 
   @@index([empresaId])
   @@map("contas")
 }
 
 model Categoria {
-  id          String        @id @default(cuid())
-  empresaId   String
-  nome        String
-  icone       String        @default("outro")
-  cor         String        @default("#64748B")
-  tipo        TipoMovimentacao
+  id             String           @id @default(cuid())
+  empresaId      String
+  nome           String
+  icone          String           @default("outro")
+  cor            String           @default("#64748B")
+  tipo           TipoMovimentacao
   // Linha fixa da DRE onde esta categoria soma — a tela de Categorias é a
   // única responsável por essa configuração; a DRE nunca decide isso sozinha,
   // só consulta.
-  linhaDreId  String?
+  linhaDreId     String?
   // Só um nível: uma subcategoria nunca tem suas próprias subcategorias — a
   // tela de Categorias só oferece categorias de topo como opção de pai.
   categoriaPaiId String?
-  ativa       Boolean       @default(true)
-  criadoEm   DateTime      @default(now())
-  atualizadoEm DateTime     @updatedAt
+  ativa          Boolean          @default(true)
+  criadoEm       DateTime         @default(now())
+  atualizadoEm   DateTime         @updatedAt
 
   empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   linhaDre      LinhaDre?      @relation(fields: [linhaDreId], references: [id])
@@ -221,26 +221,26 @@ model LinhaDre {
   // Receitas/Despesas" mistura os dois tipos por natureza).
   tipoPermitido TipoMovimentacao?
 
-  categorias    Categoria[]
+  categorias Categoria[]
 
   @@map("linhas_dre")
 }
 
 model Contato {
-  id         String      @id @default(cuid())
-  empresaId  String
-  nome       String
+  id           String      @id @default(cuid())
+  empresaId    String
+  nome         String
   // Vestigial: cadastro não distingue mais cliente/fornecedor (todo
   // registro serve pros dois papéis) — coluna mantida com default só pra
   // não exigir migração destrutiva em dado de produção já existente.
-  tipo       TipoContato @default(AMBOS)
-  documento  String?     // CPF ou CNPJ, sem formatação
-  email      String?
-  telefone   String?
-  observacao String?
-  ativo      Boolean     @default(true)
-  criadoEm  DateTime    @default(now())
-  atualizadoEm DateTime  @updatedAt
+  tipo         TipoContato @default(AMBOS)
+  documento    String? // CPF ou CNPJ, sem formatação
+  email        String?
+  telefone     String?
+  observacao   String?
+  ativo        Boolean     @default(true)
+  criadoEm     DateTime    @default(now())
+  atualizadoEm DateTime    @updatedAt
 
   empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   movimentacoes Movimentacao[]
@@ -250,12 +250,12 @@ model Contato {
 }
 
 model CentroCusto {
-  id         String   @id @default(cuid())
-  empresaId  String
-  nome       String
-  cor        String   @default("#64748B")
-  ativo      Boolean  @default(true)
-  criadoEm  DateTime @default(now())
+  id           String   @id @default(cuid())
+  empresaId    String
+  nome         String
+  cor          String   @default("#64748B")
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
   empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -270,59 +270,59 @@ model CentroCusto {
 // ─────────────────────────────────────────────────────────────
 
 model Movimentacao {
-  id              String            @id @default(cuid())
-  empresaId       String
-  contaId         String
-  categoriaId     String?
-  contatoId       String?
-  centroCustoId   String?
-  regraId         String?           // origem, se veio de recorrência
+  id            String  @id @default(cuid())
+  empresaId     String
+  contaId       String
+  categoriaId   String?
+  contatoId     String?
+  centroCustoId String?
+  regraId       String? // origem, se veio de recorrência
 
-  descricao       String
-  tipo            TipoMovimentacao
-  valorCentavos   Int               // sempre positivo; tipo define o sinal
-  status          StatusMovimentacao
-  formaPagamento  FormaPagamento?
+  descricao      String
+  tipo           TipoMovimentacao
+  valorCentavos  Int // sempre positivo; tipo define o sinal
+  status         StatusMovimentacao
+  formaPagamento FormaPagamento?
 
   // data = data de caixa (quando o dinheiro entrou/saiu); null = ainda não ocorreu
-  data            DateTime?         @db.Date
-  dataVencimento  DateTime?         @db.Date
+  data            DateTime? @db.Date
+  dataVencimento  DateTime? @db.Date
   // dataCompetencia = período contábil ao qual a despesa/receita pertence
-  dataCompetencia DateTime          @db.Date
+  dataCompetencia DateTime  @db.Date
 
   // Parcelamento: numeroParcela/totalParcelas são preenchidos juntos ou nenhum
-  numeroParcela   Int?
-  totalParcelas   Int?
+  numeroParcela     Int?
+  totalParcelas     Int?
   // grupoParcelamento agrupa as N parcelas de uma compra parcelada
   grupoParcelamento String?
 
-  descricaoOriginal String?         // texto original antes de edição
-  observacao      String?
-  recorrente      Boolean           @default(false)
+  descricaoOriginal String? // texto original antes de edição
+  observacao        String?
+  recorrente        Boolean @default(false)
   // FITID do OFX de origem — chave de deduplicação: reimportar o mesmo
   // extrato não cria lançamento duplicado. `null` para lançamentos manuais.
-  origemFitId     String?
+  origemFitId       String?
   // Transferência entre contas próprias vira DUAS movimentações (uma DESPESA
   // na conta de origem, uma RECEITA na de destino) compartilhando este id —
   // é o que liga o par pra excluir/exibir junto. `null` = lançamento comum.
   // Sem categoria nem contato de propósito: transferência não é receita nem
   // despesa de verdade, e já fica fora da DRE por não ter linhaDreId.
-  transferenciaId String?
+  transferenciaId   String?
   // Divisão de um único lançamento importado em N partes (um pagamento
   // cobrindo várias despesas) — liga as partes pra desfazer conciliação em
   // cascata. `null` = lançamento comum, não dividido.
-  divisaoId       String?
+  divisaoId         String?
 
-  criadoEm       DateTime          @default(now())
-  atualizadoEm   DateTime          @updatedAt
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
-  empresa        Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  conta          Conta        @relation(fields: [contaId], references: [id])
-  categoria      Categoria?   @relation(fields: [categoriaId], references: [id])
-  contato        Contato?     @relation(fields: [contatoId], references: [id])
-  centroCusto    CentroCusto? @relation(fields: [centroCustoId], references: [id])
-  regra          Regra?       @relation(fields: [regraId], references: [id])
-  importacoes    ImportacaoLinha[]
+  empresa          Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  conta            Conta             @relation(fields: [contaId], references: [id])
+  categoria        Categoria?        @relation(fields: [categoriaId], references: [id])
+  contato          Contato?          @relation(fields: [contatoId], references: [id])
+  centroCusto      CentroCusto?      @relation(fields: [centroCustoId], references: [id])
+  regra            Regra?            @relation(fields: [regraId], references: [id])
+  importacoes      ImportacaoLinha[]
   lancamentosBanco LancamentoBanco[]
 
   @@unique([contaId, origemFitId])
@@ -342,25 +342,25 @@ model Movimentacao {
 
 // Uma regra gera lançamentos previstas automaticamente
 model Regra {
-  id              String            @id @default(cuid())
-  empresaId       String
-  contaId         String?
-  categoriaId     String?
-  contatoId       String?
+  id          String  @id @default(cuid())
+  empresaId   String
+  contaId     String?
+  categoriaId String?
+  contatoId   String?
 
-  descricao       String
-  tipo            TipoMovimentacao
-  valorCentavos   Int
-  frequencia      FrequenciaRegra
+  descricao         String
+  tipo              TipoMovimentacao
+  valorCentavos     Int
+  frequencia        FrequenciaRegra
   // Dia do mês (1-28) ou dia da semana (0=dom) dependendo da frequência
-  dia             Int?
-  proximaOcorrencia DateTime        @db.Date
-  ativa           Boolean           @default(true)
-  criadoEm       DateTime          @default(now())
-  atualizadoEm   DateTime          @updatedAt
+  dia               Int?
+  proximaOcorrencia DateTime         @db.Date
+  ativa             Boolean          @default(true)
+  criadoEm          DateTime         @default(now())
+  atualizadoEm      DateTime         @updatedAt
 
-  empresa         Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  movimentacoes   Movimentacao[]
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  movimentacoes Movimentacao[]
 
   @@index([empresaId])
   @@map("regras")
@@ -371,32 +371,44 @@ model Regra {
 // ─────────────────────────────────────────────────────────────
 
 model Importacao {
-  id          String   @id @default(cuid())
-  empresaId   String
-  nomeArquivo String
-  formato     String   // "OFX" | "CSV" | "XLSX"
-  totalLinhas Int
-  criadoEm   DateTime @default(now())
+  id                 String    @id @default(cuid())
+  empresaId          String
+  nomeArquivo        String
+  formato            String // "OFX" | "CSV" | "XLSX" | "PLUGGY"
+  totalLinhas        Int
+  criadoEm           DateTime  @default(now())
+  // Extrato (OFX): quem trouxe ("tela" | "sol"), de que conta, que período e
+  // quanto era novo. Nulos nas importações antigas e nas da caixa do banco.
+  origem             String?
+  contaId            String?
+  periodoDe          DateTime? @db.Date
+  periodoAte         DateTime? @db.Date
+  novas              Int?
+  repetidas          Int?
+  // LEDGERBAL do arquivo, para conferência.
+  saldoFinalCentavos Int?
+  saldoEm            DateTime? @db.Date
 
-  linhas      ImportacaoLinha[]
+  linhas           ImportacaoLinha[]
+  lancamentosBanco LancamentoBanco[]
 
-  @@index([empresaId])
+  @@index([empresaId, criadoEm])
   @@map("importacoes")
 }
 
 model ImportacaoLinha {
-  id              String  @id @default(cuid())
-  importacaoId    String
-  movimentacaoId  String?
+  id             String  @id @default(cuid())
+  importacaoId   String
+  movimentacaoId String?
   // Presentes só quando a pessoa marcou "ignorar permanentemente" na revisão:
   // a linha do extrato foi descartada de propósito, sem virar lançamento —
   // contaId + fitId é a chave que impede essa mesma linha de ser sugerida de
   // novo numa reimportação futura do mesmo arquivo.
-  contaId         String?
-  fitId           String?
+  contaId        String?
+  fitId          String?
 
-  importacao      Importacao    @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
-  movimentacao    Movimentacao? @relation(fields: [movimentacaoId], references: [id])
+  importacao   Importacao    @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+  movimentacao Movimentacao? @relation(fields: [movimentacaoId], references: [id])
 
   @@index([importacaoId])
   @@index([contaId, fitId])
@@ -409,20 +421,22 @@ model ImportacaoLinha {
 
 // Vínculo conta da Pluggy -> Conta do Flow. É o que define o espaço.
 model ContaBanco {
-  id            String    @id @default(cuid())
-  empresaId     String
-  contaId       String    @unique
-  pluggyContaId String    @unique
-  pluggyItemId  String
+  id                 String    @id @default(cuid())
+  empresaId          String
+  contaId            String    @unique
+  // Conta ligada por extrato OFX (a Sol envia o arquivo): `ofx:<BANKID>:<ACCTID>`
+  // e `pluggyItemId` = "ofx". O sincronizador nunca a lê.
+  pluggyContaId      String    @unique
+  pluggyItemId       String
   // Primeiro dia que entra como lançamento; no banco, o anterior está no saldo inicial.
-  inicio        DateTime  @db.Date
+  inicio             DateTime  @db.Date
   // Cartão: vencimento da última fatura que entra consolidada, sem detalhar.
-  faturaConsolidada DateTime? @db.Date
+  faturaConsolidada  DateTime? @db.Date
   // Saldo informado pelo banco na última sincronização, para conferência.
   saldoBancoCentavos Int?
   bancoAtualizadoEm  DateTime?
-  criadoEm      DateTime  @default(now())
-  atualizadoEm  DateTime  @updatedAt
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
 
   empresa     Empresa           @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   conta       Conta             @relation(fields: [contaId], references: [id], onDelete: Cascade)
@@ -435,35 +449,38 @@ model ContaBanco {
 // Caixa de entrada: o que veio do banco e ainda não é lançamento. Nada daqui
 // conta em saldo ou DRE até a pessoa confirmar.
 model LancamentoBanco {
-  id               String    @id @default(cuid())
-  contaBancoId     String
-  pluggyId         String    @unique
-  data             DateTime  @db.Date
-  vencimentoFatura DateTime? @db.Date
-  tipo             TipoMovimentacao
-  valorCentavos    Int
-  descricao        String
-  categoriaBanco   String?
-  parcela          Int?
-  totalParcelas    Int?
+  id                  String                  @id @default(cuid())
+  contaBancoId        String
+  pluggyId            String                  @unique
+  // Extrato OFX que trouxe o item (conta ligada por arquivo, não pela Pluggy).
+  importacaoId        String?
+  data                DateTime                @db.Date
+  vencimentoFatura    DateTime?               @db.Date
+  tipo                TipoMovimentacao
+  valorCentavos       Int
+  descricao           String
+  categoriaBanco      String?
+  parcela             Int?
+  totalParcelas       Int?
   // Ainda não consolidado no banco: pode mudar de valor, data ou id.
-  provisorio       Boolean   @default(false)
-  removidoEm       DateTime?
-  situacao         SituacaoLancamentoBanco @default(AGUARDANDO)
-  movimentacaoId   String?
+  provisorio          Boolean                 @default(false)
+  removidoEm          DateTime?
+  situacao            SituacaoLancamentoBanco @default(AGUARDANDO)
+  movimentacaoId      String?
   // "SOL" quando quem confirmou foi o agente, pela API; null = a pessoa.
-  confirmadoPor    String?
+  confirmadoPor       String?
   // Mudança que o banco fez depois da confirmação e não foi aplicada sozinha.
-  aviso            String?
+  aviso               String?
   categoriaSugeridaId String?
   contatoSugeridoId   String?
-  origemSugestao      String?   // "ia" | "trigrama"
+  origemSugestao      String? // "ia" | "trigrama"
   sugeridoEm          DateTime?
-  criadoEm         DateTime  @default(now())
-  atualizadoEm     DateTime  @updatedAt
+  criadoEm            DateTime                @default(now())
+  atualizadoEm        DateTime                @updatedAt
 
   contaBanco   ContaBanco    @relation(fields: [contaBancoId], references: [id], onDelete: Cascade)
   movimentacao Movimentacao? @relation(fields: [movimentacaoId], references: [id], onDelete: SetNull)
+  importacao   Importacao?   @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
   acoesSol     AcaoSol[]
 
   @@index([contaBancoId, situacao])
@@ -473,16 +490,16 @@ model LancamentoBanco {
 
 // Uma linha por execução do sincronizador — e o pedido de "atualizar agora".
 model Sincronizacao {
-  id          String    @id @default(cuid())
+  id          String                @id @default(cuid())
   empresaId   String
-  manual      Boolean   @default(false)
+  manual      Boolean               @default(false)
   situacao    SituacaoSincronizacao @default(PEDIDA)
-  criadaEm    DateTime  @default(now())
+  criadaEm    DateTime              @default(now())
   iniciadaEm  DateTime?
   terminadaEm DateTime?
-  novas       Int       @default(0)
-  atualizadas Int       @default(0)
-  removidas   Int       @default(0)
+  novas       Int                   @default(0)
+  atualizadas Int                   @default(0)
+  removidas   Int                   @default(0)
   mensagem    String?
 
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -505,7 +522,7 @@ model AcaoSol {
   criadaEm          DateTime  @default(now())
   desfeitaEm        DateTime?
 
-  empresa    Empresa         @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   lancamento LancamentoBanco? @relation(fields: [lancamentoBancoId], references: [id], onDelete: Cascade)
 
   @@index([empresaId, criadaEm])

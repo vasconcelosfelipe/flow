@@ -83,3 +83,59 @@ export function parseOfx(conteudo: string): ExtratoOfx {
 
   return { transacoes };
 }
+
+export type CabecalhoOfx = {
+  /** Código do banco (`BANKID`; no Inter, 077). */
+  bancoId: string | null;
+  /** Número da conta (`ACCTID`), como o banco escreve. */
+  contaNumero: string | null;
+  /** `CHECKING`, `SAVINGS`… — ausente em extrato de cartão. */
+  contaTipo: string | null;
+  /** Período que o banco declara (`DTSTART`/`DTEND`), meia-noite UTC. */
+  inicio: Date | null;
+  fim: Date | null;
+  /** `LEDGERBAL`: saldo do fim do extrato. */
+  saldo: { centavos: number; em: Date | null } | null;
+};
+
+/** `"20261211"` (com ou sem hora/fuso) → meia-noite UTC daquele dia. */
+export function dataOfxComoCalendario(valor: string | null): Date | null {
+  const casado = valor?.match(/^(\d{4})(\d{2})(\d{2})/);
+  if (!casado) return null;
+  const data = new Date(Date.UTC(Number(casado[1]), Number(casado[2]) - 1, Number(casado[3])));
+  return Number.isNaN(data.getTime()) ? null : data;
+}
+
+/** Conta, período e saldo do extrato — o que fica fora das transações. */
+export function lerCabecalhoOfx(conteudo: string): CabecalhoOfx {
+  const conta = conteudo.match(/<BANKACCTFROM>[\s\S]*?(<\/BANKACCTFROM>|<BANKTRANLIST>)/i)?.[0] ?? "";
+  const lista = conteudo.match(/<BANKTRANLIST>[\s\S]*?<STMTTRN>/i)?.[0] ?? conteudo;
+  const saldo = conteudo.match(/<LEDGERBAL>[\s\S]*?(<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>)/i)?.[0];
+  const valorSaldo = saldo ? Number(extrairCampo(saldo, "BALAMT")?.replace(",", ".")) : NaN;
+  return {
+    bancoId: extrairCampo(conta, "BANKID"),
+    contaNumero: extrairCampo(conta, "ACCTID"),
+    contaTipo: extrairCampo(conta, "ACCTTYPE"),
+    inicio: dataOfxComoCalendario(extrairCampo(lista, "DTSTART")),
+    fim: dataOfxComoCalendario(extrairCampo(lista, "DTEND")),
+    saldo:
+      saldo && Number.isFinite(valorSaldo)
+        ? {
+            centavos: Math.round(valorSaldo * 100),
+            em: dataOfxComoCalendario(extrairCampo(saldo, "DTASOF")),
+          }
+        : null,
+  };
+}
+
+/**
+ * Bytes do arquivo → texto. O CHARSET do cabeçalho mente com frequência: tenta
+ * UTF-8 e, se não for UTF-8 válido, lê como latin-1 (windows-1252).
+ */
+export function decodificarOfx(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}

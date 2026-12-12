@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
 import { confirmarNaCaixa } from "@/services/banco/confirmacao";
-import { temBanco } from "@/services/banco/index";
+import { temPluggy } from "@/services/banco/index";
 import { sugerirPendentes } from "@/services/banco/sugestoes-caixa";
 import type { LinhaImportacao, ResultadoConfirmacao } from "@/services/importacao/dto";
 
@@ -42,7 +42,7 @@ export async function confirmarCaixa(input: {
 /** "Atualizar agora": só deixa o pedido — quem tem as chaves é o sincronizador. */
 export async function pedirSincronizacao() {
   const empresaId = await obterEmpresa();
-  if (!(await temBanco(empresaId))) throw new Error("Este espaço não tem banco ligado.");
+  if (!(await temPluggy(empresaId))) throw new Error("Este espaço não tem banco ligado.");
   const aberta = await db.sincronizacao.findFirst({
     where: { empresaId, situacao: { in: ["PEDIDA", "RODANDO"] } },
   });
