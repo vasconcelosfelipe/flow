@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { parseOfx } from "@/lib/ofx";
 import { requireEscrita } from "@/lib/permissoes";
 import { requireSessao } from "@/lib/sessao";
+import { ehPorExtrato } from "@/services/banco/index";
 import { casar } from "@/services/importacao/casamento";
 import { gravarLinhas } from "@/services/importacao/nucleo";
 import { sugerir } from "@/services/importacao/sugestoes";
@@ -88,7 +89,11 @@ export async function processarArquivoOfx(
             status: { in: ["PAGO", "CONCILIADO"] },
             data: { not: null },
             divisaoId: null,
-            OR: [{ origemFitId: null }, { lancamentosBanco: { some: {} } }],
+            // Conta por extrato: o que veio de outro OFX é outra transação,
+            // como na caixa de entrada.
+            ...(ehPorExtrato(conta.vinculoBanco)
+              ? { origemFitId: null }
+              : { OR: [{ origemFitId: null }, { lancamentosBanco: { some: {} } }] }),
           },
           include: incluir,
         })
@@ -97,7 +102,10 @@ export async function processarArquivoOfx(
     // lançá-la aqui também duplicaria.
     conta.vinculoBanco
       ? db.lancamentoBanco.findMany({
-          where: { contaBancoId: conta.vinculoBanco.id, pluggyId: { in: fitIds } },
+          where: {
+            contaBancoId: conta.vinculoBanco.id,
+            pluggyId: { in: [...fitIds, ...fitIds.map((f) => `ofx:${contaId}:${f}`)] },
+          },
           select: { pluggyId: true },
         })
       : [],
@@ -105,7 +113,8 @@ export async function processarArquivoOfx(
 
   const fitIdsExistentes = new Set([
     ...existentes.map((e) => e.origemFitId),
-    ...naCaixa.map((i) => i.pluggyId),
+    // A chave da caixa pode levar o prefixo da conta (FITID igual em outra).
+    ...naCaixa.map((i) => i.pluggyId.replace(`ofx:${contaId}:`, "")),
   ]);
   const fitIdsIgnorados = new Set(ignoradas.map((i) => i.fitId));
   const situacaoAnterior = (fitId: string): StatusLinhaImportacao | null =>
