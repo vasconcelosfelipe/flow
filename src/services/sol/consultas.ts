@@ -79,8 +79,8 @@ export async function consultarFaturas(empresaId: string) {
   };
 }
 
-function lerFiltro(params: URLSearchParams) {
-  const aceitos = ["de", "ate", "categoria_id", "busca", "regime"];
+/** `de` e `ate` obrigatórios; recusa parâmetro fora da lista. */
+export function lerPeriodo(params: URLSearchParams, aceitos: string[]) {
   // Filtro com nome errado, se ignorado, devolveria o total inteiro como se fosse o filtrado.
   const estranho = [...params.keys()].find((chave) => !aceitos.includes(chave));
   if (estranho) throw new ErroDaApi(400, `Parâmetro desconhecido. Use: ${aceitos.join(", ")}.`);
@@ -98,6 +98,11 @@ function lerFiltro(params: URLSearchParams) {
   if (de > ate || (+ate - +de) / UM_DIA_MS >= MAXIMO_DE_DIAS) {
     throw new ErroDaApi(400, `O período vai de "de" até "ate", com no máximo ${MAXIMO_DE_DIAS} dias.`);
   }
+  return { de, ate };
+}
+
+function lerFiltro(params: URLSearchParams) {
+  const { de, ate } = lerPeriodo(params, ["de", "ate", "categoria_id", "busca", "regime"]);
 
   const regime = params.get("regime") || "compra";
   if (regime !== "compra" && regime !== "vencimento") {

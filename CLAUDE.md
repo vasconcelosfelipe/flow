@@ -96,6 +96,9 @@ direto). Mutação sempre via Server Action terminando em
   leem. Gasto "por compra": à vista no dia da compra; parcela e fatura
   consolidada no mês anterior ao vencimento (a data que o banco dá à parcela
   muda quando ela é faturada). A tela continua agrupando pelo vencimento.
+- `GET /dre` (`services/sol/dre.ts`): a DRE da tela (`montarDre`, por caixa)
+  num recorte de datas, com o período anterior. Não recalcular linha nenhuma
+  ali — mudança de regra entra em `services/dre`.
 
 - Agente externo que concilia a caixa de entrada. Contrato em
   `Sol-Agent/docs/API-SOL.md` — mudança de formato se combina antes com a

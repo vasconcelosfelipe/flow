@@ -16,7 +16,12 @@ function somaZerada(quantidade: number): Centavos[] {
  * verdade sobre "quais categorias somam nesta linha" é `Categoria.linhaDreId`,
  * configurado na tela de Categorias — este serviço só consulta.
  */
-export async function montarDre(empresaId: string, meses: Date[]): Promise<DreResultado> {
+export async function montarDre(
+  empresaId: string,
+  meses: Date[],
+  /** Coluna em que um pagamento soma (-1 = fora). A API da Sol recorta por dias. */
+  colunaDe: (data: Date) => number = (data) => meses.findIndex((m) => isSameMonth(m, data)),
+): Promise<DreResultado> {
   const tamanho = meses.length;
 
   const [movimentacoes, linhasDre, subcategorias] = await Promise.all([
@@ -56,7 +61,7 @@ export async function montarDre(empresaId: string, meses: Date[]): Promise<DreRe
     const categoria = mov.categoria;
     if (!categoria?.linhaDreId || !mov.data) continue; // sem linha vinculada: fora da DRE
 
-    const mesIndex = meses.findIndex((m) => isSameMonth(m, mov.data!));
+    const mesIndex = colunaDe(mov.data);
     if (mesIndex === -1) continue;
 
     let itensDaLinha = itensPorLinha.get(categoria.linhaDreId);
