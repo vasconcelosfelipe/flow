@@ -16,6 +16,7 @@ import {
   selecionarLancamentos,
   tipoDaConta,
   type LancamentoDoBanco,
+  transacoesParadasDesde,
 } from "@/sincronizador/regras";
 import type { LancamentoBanco } from "@prisma/client";
 
@@ -23,6 +24,7 @@ import type { LancamentoBanco } from "@prisma/client";
 export const INICIO_IMPORTACAO = new Date("2026-12-01T00:00:00.000Z");
 
 const DIA_MS = 86_400_000;
+const HORA_MS = 3_600_000;
 
 export type ResumoSincronizacao = {
   novas: number;
@@ -87,7 +89,7 @@ function avisosDoItem(item: ItemPluggy, rotulo: string, agora: Date): string[] {
   const avisos: string[] = [];
   if (item.status && !["UPDATED", "UPDATING"].includes(item.status)) {
     avisos.push(`${rotulo}: a conexão com o banco precisa de atenção no Meu Pluggy.`);
-  } else if (item.lastUpdatedAt && agora.getTime() - Date.parse(item.lastUpdatedAt) > 3 * DIA_MS) {
+  } else if (item.lastUpdatedAt && agora.getTime() - Date.parse(item.lastUpdatedAt) > 30 * HORA_MS) {
     avisos.push(`${rotulo}: o banco não atualiza desde ${formatarData(new Date(item.lastUpdatedAt))}.`);
   }
   if (item.consentExpiresAt && Date.parse(item.consentExpiresAt) - agora.getTime() < 30 * DIA_MS) {
@@ -129,6 +131,13 @@ async function sincronizarConta({
   const desde = new Date(inicio.getTime() - (cartao ? 400 : 1) * DIA_MS).toISOString().slice(0, 10);
 
   const transacoes = await cliente.transacoes(conta.id, desde);
+  const parada = transacoesParadasDesde(transacoes, agora, cartao ? 6 : 3);
+  if (parada) {
+    resumo.avisos.push(
+      `${nomeDaConta(conta, contas)}: nenhuma transação nova desde ${formatarData(parada)}. ` +
+        `O banco pode estar travado — toque em "Atualizar" no Passaporte.`,
+    );
+  }
   const faturas = cartao ? await cliente.faturas(conta.id) : [];
   const ciclo = cartao
     ? lerCiclo(conta, faturas, transacoes, inicio, vinculo ? vinculo.faturaConsolidada : undefined)

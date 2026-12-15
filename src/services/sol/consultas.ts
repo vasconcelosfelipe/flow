@@ -22,10 +22,12 @@ const MAXIMO_DE_LANCAMENTOS = 20;
 
 const dia = (data: Date) => data.toISOString().slice(0, 10);
 
-const resumoDaSincronizacao = ({ ultimaEm, falhou, atrasada }: EstadoDaSincronizacao) => ({
+/** `avisos`: o que a última busca disse, igual à caixa de entrada (banco sem atualizar, conta parada…). */
+const resumoDaSincronizacao = ({ ultimaEm, falhou, atrasada, mensagens }: EstadoDaSincronizacao) => ({
   ultima_em: ultimaEm?.toISOString() ?? null,
   falhou,
   atrasada,
+  avisos: mensagens,
 });
 
 /** Saldo que o banco informou na última busca. Cartão fica nas faturas. */

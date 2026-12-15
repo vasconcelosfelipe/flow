@@ -10,10 +10,12 @@ import { sincronizar } from "@/sincronizador/sincronizar";
 const INTERVALO_MS = 30_000;
 const HORA_MS = 3_600_000;
 /**
- * 12:55 em Brasília: logo depois da atualização diária do Meu Pluggy (por volta
- * de 12:40) e antes de a Sol olhar as pendências, às 13:00.
+ * 09:00 em Brasília. A atualização diária do Meu Pluggy acontece 24 h depois
+ * da anterior e vai atrasando uns minutos por dia; o dono aperta "Atualizar"
+ * na Carteira de madrugada (por volta das 5h) para que ela fique pela manhã.
+ * A Sol confere as pendências logo depois das 9h.
  */
-const HORARIO_UTC_DIARIO = { hora: 15, minuto: 55 };
+const HORARIO_UTC_DIARIO = { hora: 12, minuto: 0 };
 
 const config = {
   clientId: process.env.PLUGGY_CLIENT_ID?.trim(),

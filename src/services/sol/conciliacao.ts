@@ -79,10 +79,10 @@ export async function listarPendencias(empresaId: string, limite: number) {
     );
   };
 
-  const { ultimaEm, falhou, atrasada } = caixa.sincronizacao;
+  const { ultimaEm, falhou, atrasada, mensagens } = caixa.sincronizacao;
   return {
     total: todas.length,
-    sincronizacao: { ultima_em: ultimaEm?.toISOString() ?? null, falhou, atrasada },
+    sincronizacao: { ultima_em: ultimaEm?.toISOString() ?? null, falhou, atrasada, avisos: mensagens },
     itens: todas.slice(0, limite).map((entrada) => {
       const { conta, linha } = entrada;
       const iguais = iguaisDe(entrada);

@@ -76,8 +76,9 @@ direto). Mutação sempre via Server Action terminando em
   (`PLUGGY_SEGREDO_VENCE_EM`); "Gerar novo secret" mata o anterior na hora.
 - Ele cria as contas (`ContaBanco` liga à `Conta`) e enche a caixa de entrada
   (`LancamentoBanco`). **Nunca cria `Movimentacao`**: isso é só pela revisão em
-  `/caixa-de-entrada`. Roda às 12:55 de Brasília (o Meu Pluggy atualiza os
-  bancos por volta de 12:40, e a Sol consulta as pendências às 13:00);
+  `/caixa-de-entrada`. Roda às 09:00 de Brasília (o Meu Pluggy atualiza 24 h depois
+  da última vez; o dono aperta "Atualizar" na Carteira por volta das 5h para
+  manter o horário de manhã, e a Sol consulta as pendências logo depois);
   "Atualizar agora" apenas grava um pedido em `Sincronizacao`.
 - OFX e caixa de entrada gravam pelo mesmo `services/importacao/nucleo.ts` e
   casam por `casamento.ts` — regra nova de gravação entra ali.

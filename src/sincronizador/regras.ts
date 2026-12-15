@@ -22,6 +22,30 @@ export function diaBrasilia(iso: string): Date {
   return dataPura(new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString());
 }
 
+/**
+ * Conta que costuma ter transação todo dia e de repente para: a Pluggy diz
+ * que atualizou, mas os dados não andam (Santander de 08 a 12/12/2026).
+ * Devolve o dia da última transação quando faz mais de `limiteDias`, só para
+ * conta com média de pelo menos uma por dia nos últimos 30 dias (com 7 dias
+ * de histórico, no mínimo) — conta pouco usada não gera aviso. Cartão usa 6
+ * dias: compra do Santander chega normalmente com 4 a 5 dias de atraso.
+ */
+export function transacoesParadasDesde(
+  transacoes: TransacaoPluggy[],
+  agora: Date,
+  limiteDias: number,
+): Date | null {
+  const hoje = diaBrasilia(agora.toISOString()).getTime();
+  const dias = transacoes
+    .map((t) => diaBrasilia(t.date).getTime())
+    .filter((d) => d <= hoje && hoje - d <= 30 * DIA_MS);
+  if (dias.length === 0) return null;
+  const ultima = Math.max(...dias);
+  const historico = (hoje - Math.min(...dias)) / DIA_MS;
+  if (historico < 7 || dias.length / historico < 1) return null;
+  return hoje - ultima > limiteDias * DIA_MS ? new Date(ultima) : null;
+}
+
 /** Dia `dia` do mês de índice `indice`, sem estourar para o mês seguinte. */
 function diaNoMes(indice: number, dia: number): Date {
   const ano = Math.floor(indice / 12);
