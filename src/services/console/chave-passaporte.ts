@@ -21,13 +21,16 @@ export async function guardarChavePassaporte(
   const sessao = await requireSessao();
   if (!sessao.usuario.adminPlataforma) return { ok: false, mensagem: "Sem permissão." };
 
-  const limpar = (v: FormDataEntryValue | null) => String(v ?? "").trim();
+  // Copiar no celular costuma trazer quebra de linha, espaço comum ou
+  // invisível no meio — chave nunca tem espaço, então tudo isso sai.
+  const limpar = (v: FormDataEntryValue | null) =>
+    String(v ?? "").replace(/[\s​-‍⁠﻿]/g, "");
   const id = limpar(dados.get("clientId"));
   const segredo = limpar(dados.get("segredo"));
 
   if (!segredo) return { ok: false, mensagem: "Cole o Client Secret ou o código." };
-  if (/[\s=]/.test(id) || /\s/.test(segredo) || id.length > 500 || segredo.length > 2000) {
-    return { ok: false, mensagem: "O texto colado tem espaços ou é grande demais. Confira e cole de novo." };
+  if (id.length > 500 || segredo.length > 2000) {
+    return { ok: false, mensagem: "O texto colado é grande demais. Confira e cole de novo." };
   }
 
   await writeFile(ARQUIVO, `PASSAPORTE_CLIENT_ID=${id}\nPASSAPORTE_SEGREDO=${segredo}\n`, {
