@@ -66,6 +66,14 @@ direto). Mutação sempre via Server Action terminando em
   mesmo repositório, container próprio sem porta) é o único que tem as chaves
   (`.env.sincronizador` na VPS — nunca no `.env` do app). Só `POST /auth` e
   `GET`.
+- Desde 15/12/2026 as chaves são do **Passaporte** (passport.pluggy.ai →
+  Acesso via API), não de app do Dashboard. `PLUGGY_ITEM_IDS` = id de cada
+  conexão da Carteira (fim do endereço `/connections/<id>`; a API não lista).
+  Conexão nova só aparece se marcada em "Conexões na API". Os ids de conta e
+  de transação são os mesmos da chave antiga. Ninguém consegue atualizar pela
+  API (`MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED`): só o botão "Atualizar" da
+  Carteira ou a rodada diária. O segredo vence em 180 dias
+  (`PLUGGY_SEGREDO_VENCE_EM`); "Gerar novo secret" mata o anterior na hora.
 - Ele cria as contas (`ContaBanco` liga à `Conta`) e enche a caixa de entrada
   (`LancamentoBanco`). **Nunca cria `Movimentacao`**: isso é só pela revisão em
   `/caixa-de-entrada`. Roda às 12:55 de Brasília (o Meu Pluggy atualiza os
