@@ -18,7 +18,7 @@ import { db } from "@/lib/db";
 import { ErroDaApi } from "@/services/sol/http";
 
 const DIA_MS = 86_400_000;
-const LIMITE_EM_24H = 30;
+const LIMITE_EM_24H = 100;
 const MAXIMO_DE_VEZES = 60;
 const MAXIMO_LISTADO = 200;
 

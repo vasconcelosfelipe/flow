@@ -125,7 +125,7 @@ direto). Mutação sempre via Server Action terminando em
   `responder`** (`services/sol/http.ts`), que confere o token (só o hash fica
   no `.env`) e fixa o espaço. Sem `SOL_TOKEN_HASH` a API está desligada.
 - Só confirma e desfaz o que ela mesma confirmou (`AcaoSol`), cria categoria
-  (10 por dia, sem repetir nome) e lança/altera/cancela compromissos (30
+  (10 por dia, sem repetir nome) e lança/altera/cancela compromissos (100
   lançamentos por dia). Não criar rota que edite, apague ou ignore sem pedido
   do usuário.
 - Token: `deploy/gerar-token-sol.sh` na VPS; nunca imprimir o valor.
