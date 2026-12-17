@@ -94,6 +94,13 @@ export default async function InicioPage({ searchParams }: Props) {
 
   return (
     <>
+      {/* iOS 27 (app instalado) ignora `black-translucent` e desenha um
+          esfumado claro sobre o topo. A cor da barra de status passa a vir de
+          um elemento `fixed` sólido encostado no topo (≥ 6px de altura, ≥ 80%
+          da largura): esta faixa escura faz a barra ficar da cor do cabeçalho,
+          com o relógio claro. Gradiente não conta — precisa ser cor sólida. Só
+          no app instalado: no navegador viraria uma linha escura ao rolar. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 hidden h-2 bg-night [@media(display-mode:standalone)]:block" />
       {/* Escuro — saudação, período e saldo, nu sobre a marca. `-mt-safe
           pt-safe` cancela o padding do `<main>` só aqui e reaplica como
           padding interno — o fundo escuro passa a se estender por trás do
