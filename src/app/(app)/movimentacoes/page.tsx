@@ -6,7 +6,9 @@ import { BotaoNovaMovimentacao } from "@/features/movimentacoes/nova-movimentaca
 import { resolverPeriodoDeParams } from "@/lib/dates";
 import { requireSessao } from "@/lib/sessao";
 import { AtalhoCaixa } from "@/features/banco/atalho-caixa";
+import { FaturasAPagar } from "@/features/movimentacoes/faturas-a-pagar";
 import { contarAguardando, temBanco } from "@/services/banco";
+import { faturasAPagar } from "@/services/banco/faturas";
 import { listarContas } from "@/services/contas";
 import { listarCategorias } from "@/services/categorias";
 import { listarContatos } from "@/services/contatos";
@@ -47,14 +49,28 @@ export default async function MovimentacoesPage({ searchParams }: Props) {
   const mostrarCaixa = !somenteLeitura && (await temBanco(empresaAtiva.id));
   const aguardandoRevisao = mostrarCaixa ? await contarAguardando(empresaAtiva.id) : 0;
 
-  const [pagina, contas, categorias, contatos, linhas, saldoContaAncora] = await Promise.all([
+  // Contas a pagar incluem as faturas de cartão já fechadas — só quando o
+  // filtro não restringe a outra coisa (conta, categoria, busca, receita).
+  const comFaturas =
+    filtro.status === "PENDENTE" &&
+    filtro.tipo !== "RECEITA" &&
+    !filtro.contaId &&
+    !filtro.categoriaId &&
+    !filtro.busca &&
+    !filtro.semCategoria;
+
+  const [pagina, contas, categorias, contatos, linhas, saldoContaAncora, faturas] = await Promise.all([
     listarMovimentacoes(empresaAtiva.id, filtro),
     listarContas(empresaAtiva.id),
     listarCategorias(empresaAtiva.id),
     listarContatos(empresaAtiva.id),
     listarLinhasDre(),
     filtro.contaId ? obterSaldoConta(empresaAtiva.id, filtro.contaId) : Promise.resolve(null),
+    comFaturas ? faturasAPagar(empresaAtiva.id) : Promise.resolve([]),
   ]);
+  const faturasNoPeriodo = faturas.filter(
+    (f) => (!filtro.de || f.vencimento >= filtro.de) && (!filtro.ate || f.vencimento <= filtro.ate),
+  );
 
   // Cartão não é dinheiro de verdade se movendo — não entra como opção de
   // conta aqui (nem pra lançar, nem pro filtro). Ele tem sua própria tela.
@@ -81,19 +97,24 @@ export default async function MovimentacoesPage({ searchParams }: Props) {
         {pagina.total} {pagina.total === 1 ? "movimentação" : "movimentações"}
       </p>
 
-      <ListaMovimentacoes
-        key={JSON.stringify(filtro)}
-        grupos={pagina.grupos}
-        proximoCursor={pagina.proximoCursor}
-        saldoContaAncora={saldoContaAncora}
-        filtro={filtro}
-        tipoEspaco={empresaAtiva.tipo}
-        contas={contasSemCartao.map((c) => ({ id: c.id, nome: c.nome }))}
-        categorias={categorias}
-        contatos={contatos}
-        linhas={linhas}
-        somenteLeitura={somenteLeitura}
-      />
+      <FaturasAPagar faturas={faturasNoPeriodo} />
+
+      {/* Só faturas no filtro: sem o "nenhuma movimentação" logo abaixo delas. */}
+      {(faturasNoPeriodo.length === 0 || pagina.grupos.length > 0) && (
+        <ListaMovimentacoes
+          key={JSON.stringify(filtro)}
+          grupos={pagina.grupos}
+          proximoCursor={pagina.proximoCursor}
+          saldoContaAncora={saldoContaAncora}
+          filtro={filtro}
+          tipoEspaco={empresaAtiva.tipo}
+          contas={contasSemCartao.map((c) => ({ id: c.id, nome: c.nome }))}
+          categorias={categorias}
+          contatos={contatos}
+          linhas={linhas}
+          somenteLeitura={somenteLeitura}
+        />
+      )}
     </Container>
   );
 }

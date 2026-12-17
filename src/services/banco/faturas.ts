@@ -5,7 +5,7 @@
  *
  * Só leitura: não grava nada e não muda lançamento.
  */
-import { diasDeAtraso, formatarData } from "@/lib/dates";
+import { diasDeAtraso, formatarData, hojeNoBrasil } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatarMoeda } from "@/lib/money";
 import { JANELA_DA_PONTA_AVULSA_MS } from "@/services/importacao/casamento";
@@ -154,6 +154,134 @@ export async function faturasDosCartoes(
       ),
     ]),
   );
+}
+
+/**
+ * Dia em que fecha a fatura que vence em `vencimento`: no mesmo mês, se o
+ * fechamento vem antes do vencimento (fecha 3, vence 10); senão no mês
+ * anterior (fecha 30, vence 7). Sem dia de fechamento, uma semana antes.
+ */
+export function fechamentoDaFatura(vencimento: Date, diaFechamento: number | null): Date {
+  if (!diaFechamento) return new Date(+vencimento - 7 * 86_400_000);
+  const ano = vencimento.getUTCFullYear();
+  const mes = vencimento.getUTCMonth() - (vencimento.getUTCDate() < diaFechamento ? 1 : 0);
+  const ultimo = new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(ano, mes, Math.min(diaFechamento, ultimo)));
+}
+
+/** Fatura que já fechou e ainda não foi paga por inteiro: uma conta a pagar. */
+export type FaturaAPagar = {
+  contaId: string;
+  cartao: string;
+  cor: string;
+  vencimento: Date;
+  fechamento: Date;
+  totalCentavos: number;
+  /** O que falta pagar: o total menos o que já foi pago. */
+  restanteCentavos: number;
+};
+
+/**
+ * Faturas fechadas e não quitadas de todos os cartões do espaço. Calculadas,
+ * nunca gravadas: a compra já é a despesa, então a fatura não vira
+ * lançamento — contaria o gasto duas vezes. Ela some sozinha quando o
+ * pagamento aparece (no banco, ou lançado como transferência para o cartão
+ * sem banco) e o valor acompanha compra que chega atrasada.
+ *
+ * Pagamento já agendado (transferência a pagar para o cartão, perto do
+ * vencimento) sai do restante: ele mesmo já é a conta a pagar.
+ *
+ * O dia do fechamento já conta como fechada. Só olha um mês para trás do
+ * vencimento, como os cartões do Início: fatura mais velha que isso sem
+ * pagamento é quase sempre paga antes do começo do histórico.
+ */
+export async function faturasAPagar(empresaId: string, agora = new Date()): Promise<FaturaAPagar[]> {
+  const hoje = hojeNoBrasil(agora);
+  const [cartoes, doBanco, agendados] = await Promise.all([
+    db.conta.findMany({
+      where: { empresaId, tipo: "CARTAO", ativa: true },
+      select: {
+        id: true,
+        nome: true,
+        cor: true,
+        diaFechamento: true,
+        vinculoBanco: { select: { id: true } },
+        movimentacoes: {
+          where: {
+            status: { not: "CANCELADO" },
+            data: { not: null },
+            // Pagamento só conta depois de feito.
+            OR: [{ transferenciaId: null }, { status: { in: ["PAGO", "CONCILIADO"] } }],
+          },
+          select: { tipo: true, valorCentavos: true, data: true, descricao: true, transferenciaId: true },
+        },
+      },
+      orderBy: { criadoEm: "asc" },
+    }),
+    faturasDosCartoes(empresaId),
+    // Pagamento do cartão já lançado como transferência a pagar: ele é a
+    // conta a pagar. Sem descontar, a fatura apareceria duas vezes.
+    db.movimentacao.findMany({
+      where: {
+        empresaId,
+        tipo: "RECEITA",
+        status: { in: ["PENDENTE", "PREVISTO"] },
+        transferenciaId: { not: null },
+        conta: { tipo: "CARTAO" },
+      },
+      select: { contaId: true, valorCentavos: true, data: true, dataVencimento: true },
+    }),
+  ]);
+  const MARGEM_MS = 5 * 86_400_000;
+  const agendadoPara = (contaId: string, fechamento: Date, vencimento: Date) =>
+    agendados
+      .filter((a) => {
+        const quando = a.dataVencimento ?? a.data;
+        return (
+          a.contaId === contaId &&
+          quando !== null &&
+          +quando >= +fechamento - MARGEM_MS &&
+          +quando <= +vencimento + MARGEM_MS
+        );
+      })
+      .reduce((t, a) => t + a.valorCentavos, 0);
+
+  return cartoes
+    .flatMap((cartao) => {
+      // Sem banco, a fatura sai dos lançamentos: compra no dia do vencimento,
+      // pagamento = transferência para o cartão.
+      const faturas = cartao.vinculoBanco
+        ? (doBanco.get(cartao.id) ?? [])
+        : calcularFaturas(
+            cartao.movimentacoes.map((m) => ({
+              tipo: m.tipo,
+              valorCentavos: m.valorCentavos,
+              data: m.data!,
+              vencimentoFatura: m.data,
+              descricao: m.descricao,
+              lancado: true,
+              transferencia: !!m.transferenciaId,
+            })),
+            [],
+            new Date(0),
+          );
+      return faturasEmFoco(faturas, hoje)
+        .map((f) => {
+          const fechamento = fechamentoDaFatura(f.vencimento, cartao.diaFechamento);
+          return {
+            contaId: cartao.id,
+            cartao: cartao.nome,
+            cor: cartao.cor,
+            vencimento: f.vencimento,
+            fechamento,
+            totalCentavos: f.totalCentavos,
+            restanteCentavos:
+              f.totalCentavos - f.pagoCentavos - agendadoPara(cartao.id, fechamento, f.vencimento),
+          };
+        })
+        .filter((f) => f.restanteCentavos > 0 && +f.fechamento <= +hoje);
+    })
+    .sort((a, b) => +a.vencimento - +b.vencimento);
 }
 
 export type CartaoDoInicio = {
