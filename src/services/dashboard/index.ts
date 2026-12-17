@@ -9,7 +9,6 @@ import {
 
 import { db } from "@/lib/db";
 import { diasDeAtraso, formatarDataCurta, formatarMesCurto, type Periodo } from "@/lib/dates";
-import { faturasAPagar, type FaturaAPagar } from "@/services/banco/faturas";
 import { contarSemCategoria } from "@/services/movimentacoes";
 import type { MovimentacaoResumo } from "@/services/movimentacoes/dto";
 import type {
@@ -78,8 +77,6 @@ function pendencias(
   movs: MovimentacaoResumo[],
   tipo: "RECEITA" | "DESPESA",
   hoje: Date,
-  /** Faturas de cartão fechadas: contas a pagar que não são lançamento. */
-  faturas: FaturaAPagar[] = [],
 ): BlocoPendencias {
   const abertas = movs.filter(
     (m) => m.tipo === tipo && (m.status === "PENDENTE" || m.status === "PREVISTO"),
@@ -90,13 +87,11 @@ function pendencias(
   const vencidas = abertas.filter(
     (m) => m.dataVencimento !== null && diasDeAtraso(m.dataVencimento, hoje) > 0,
   );
-  const faturasVencidas = faturas.filter((f) => diasDeAtraso(f.vencimento, hoje) > 0);
-  const restante = (lista: FaturaAPagar[]) => lista.reduce((t, f) => t + f.restanteCentavos, 0);
   return {
-    totalCentavos: somar(abertas) + restante(faturas),
-    quantidade: abertas.length + faturas.length,
-    vencidoCentavos: somar(vencidas) + restante(faturasVencidas),
-    vencidoQuantidade: vencidas.length + faturasVencidas.length,
+    totalCentavos: somar(abertas),
+    quantidade: abertas.length,
+    vencidoCentavos: somar(vencidas),
+    vencidoQuantidade: vencidas.length,
   };
 }
 
@@ -161,22 +156,14 @@ function montarAcumulado(serie: PontoSerie[]): PontoAcumulado[] {
  * refiltrar aqui. `semCategoriaCount` vem de uma consulta separada (só
  * COUNT, sem trazer linha nenhuma) porque essa checagem é sempre "desde o
  * início dos tempos", independente do período do dashboard. */
-function montarAlertas(
-  abertas: MovimentacaoResumo[],
-  faturas: FaturaAPagar[],
-  semCategoriaCount: number,
-  hoje: Date,
-): Alerta[] {
+function montarAlertas(abertas: MovimentacaoResumo[], semCategoriaCount: number, hoje: Date): Alerta[] {
   const alertas: Alerta[] = [];
 
   // Mesma ressalva de `pendencias()`: comparar direto com `hoje` (que já
   // inclui a hora atual) marcava uma conta que vence hoje como vencida.
-  const vencidas = [
-    ...abertas.filter(
-      (m) => m.tipo === "DESPESA" && m.dataVencimento !== null && diasDeAtraso(m.dataVencimento, hoje) > 0,
-    ),
-    ...faturas.filter((f) => diasDeAtraso(f.vencimento, hoje) > 0),
-  ];
+  const vencidas = abertas.filter(
+    (m) => m.tipo === "DESPESA" && m.dataVencimento !== null && diasDeAtraso(m.dataVencimento, hoje) > 0,
+  );
 
   if (vencidas.length > 0) {
     alertas.push({
@@ -217,7 +204,7 @@ export async function obterResumoDashboard(
   // mas o histórico realizado só precisa cobrir o período atual + o anterior
   // (pra comparação) — sem isso, esta consulta cresce pra sempre com o
   // histórico da empresa e fica mais lenta a cada mês que passa.
-  const [abertasRows, historicoRows, ultimasRows, contas, semCategoriaCount, faturas] = await Promise.all([
+  const [abertasRows, historicoRows, ultimasRows, contas, semCategoriaCount] = await Promise.all([
     db.movimentacao.findMany({
       where: { empresaId, status: { in: ["PENDENTE", "PREVISTO"] } },
       include: { categoria: true, conta: true, contato: true },
@@ -262,7 +249,6 @@ export async function obterResumoDashboard(
       },
     }),
     contarSemCategoria(empresaId),
-    faturasAPagar(empresaId, hoje),
   ]);
 
   const abertas = abertasRows.map(mapearParaResumo);
@@ -276,10 +262,6 @@ export async function obterResumoDashboard(
     (m) =>
       m.dataVencimento !== null &&
       isWithinInterval(m.dataVencimento, { start: periodo.de, end: periodo.ate }),
-  );
-
-  const faturasNoPeriodo = faturas.filter((f) =>
-    isWithinInterval(f.vencimento, { start: periodo.de, end: periodo.ate }),
   );
 
   const noPeriodo = historico.filter(
@@ -324,12 +306,12 @@ export async function obterResumoDashboard(
       resultadoAnterior === 0
         ? null
         : Math.round(((resultado - resultadoAnterior) / Math.abs(resultadoAnterior)) * 10_000),
-    aPagar: pendencias(abertasNoPeriodo, "DESPESA", hoje, faturasNoPeriodo),
+    aPagar: pendencias(abertasNoPeriodo, "DESPESA", hoje),
     aReceber: pendencias(abertasNoPeriodo, "RECEITA", hoje),
     serie,
     serieAcumulada: montarAcumulado(serie),
     despesasPorCategoria: despesasPorCategoria(noPeriodoSemTransferencia),
     ultimasMovimentacoes,
-    alertas: montarAlertas(abertas, faturas, semCategoriaCount, hoje),
+    alertas: montarAlertas(abertas, semCategoriaCount, hoje),
   };
 }
