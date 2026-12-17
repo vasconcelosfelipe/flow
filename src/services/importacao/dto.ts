@@ -62,6 +62,12 @@ export type LinhaImportacao = {
   /** Em `CONCILIAVEL`, o compromisso em aberto que esta linha resolve; em
    * `JA_LANCADA`, o lançamento que ela confirma. */
   conciliaCom: MovimentacaoResumo | null;
+  /**
+   * Fecha `conciliaCom` mesmo com valor ou conta diferentes: o lançamento
+   * passa a valer o que saiu do banco, na conta do banco, e o valor anterior
+   * fica em `valorPrevistoCentavos`. Só a baixa escolhida pela Sol usa.
+   */
+  baixaPeloValorDoBanco?: boolean;
   /** Seleção de importação. Duplicadas e ignoradas nascem desmarcadas. */
   incluir: boolean;
   /**

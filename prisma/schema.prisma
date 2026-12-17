@@ -297,6 +297,11 @@ model Movimentacao {
   grupoParcelamento String?
 
   descricaoOriginal String? // texto original antes de edição
+  // Conta a pagar baixada pelo valor que saiu do banco, diferente do previsto
+  // (juros, desconto, reajuste): aqui fica o previsto; `valorCentavos` é o pago.
+  valorPrevistoCentavos Int?
+  // "SOL" quando a Sol lançou pela API (`/api/sol/compromissos`).
+  criadoPor         String?
   observacao        String?
   recorrente        Boolean @default(false)
   // FITID do OFX de origem — chave de deduplicação: reimportar o mesmo

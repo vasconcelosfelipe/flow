@@ -290,10 +290,30 @@ export async function gravarLinhas({
         }
 
         if (linha.status === "CONCILIAVEL" && linha.conciliaCom) {
+          // Baixa pelo valor do banco: a pendência pode estar em outra conta
+          // e com outro valor; o pago vale, e o previsto fica guardado.
+          const pendencia = linha.baixaPeloValorDoBanco
+            ? await tx.movimentacao.findFirst({
+                where: { id: linha.conciliaCom.id, empresaId, tipo: linha.tipo, status: "PENDENTE", data: null },
+              })
+            : null;
+          if (linha.baixaPeloValorDoBanco && !pendencia) {
+            throw new FalhaDeLinha("A pendência que esta linha fecharia não está mais em aberto.");
+          }
+          const ajuste = pendencia
+            ? {
+                contaId: conta.id,
+                valorCentavos: linha.valorCentavos,
+                valorPrevistoCentavos:
+                  pendencia.valorPrevistoCentavos ??
+                  (pendencia.valorCentavos !== linha.valorCentavos ? pendencia.valorCentavos : null),
+              }
+            : {};
           const id = await fecharPendencia(
             tx,
-            { ...alvo, id: linha.conciliaCom.id },
+            { ...alvo, contaId: pendencia?.contaId ?? alvo.contaId, id: linha.conciliaCom.id },
             {
+              ...ajuste,
               status: "CONCILIADO",
               data: dataCaixa,
               ...competenciaAoFechar,

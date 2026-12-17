@@ -1,6 +1,7 @@
 /**
- * O que a Sol pode fazer: ver a caixa de entrada, confirmar um item e desfazer
- * o que ela mesma confirmou. Não cria, não edita, não apaga e não ignora.
+ * O que a Sol pode fazer: ver a caixa de entrada, confirmar um item (também
+ * dando baixa numa conta a pagar pelo valor do banco) e desfazer o que ela
+ * mesma confirmou. Não apaga e não ignora. Contas a pagar: `compromissos.ts`.
  *
  * Contrato: `Sol-Agent/docs/API-SOL.md`. Usa a mesma leitura e a mesma
  * gravação da tela, para as duas nunca divergirem.
@@ -14,6 +15,8 @@ import { contarAguardando, montarCaixa } from "@/services/banco/index";
 import { reaprenderNaCaixa, sugerirPendentes } from "@/services/banco/sugestoes-caixa";
 import { chaveDeIguais } from "@/services/importacao/descricao";
 import type { LinhaImportacao } from "@/services/importacao/dto";
+import type { MovimentacaoResumo } from "@/services/movimentacoes/dto";
+import { candidatosDe, PENDENCIA_ABERTA, pendenciasAbertas } from "@/services/sol/compromissos";
 import { ErroDaApi } from "@/services/sol/http";
 
 const dia = (data: Date) => data.toISOString().slice(0, 10);
@@ -22,13 +25,14 @@ export async function listarPendencias(empresaId: string, limite: number) {
   // Falha na sugestão não pode impedir a lista.
   await sugerirPendentes(empresaId).catch((e) => console.error("[api-sol] sugestão falhou:", e));
 
-  const [caixa, categorias, ids] = await Promise.all([
+  const [caixa, categorias, ids, abertas] = await Promise.all([
     montarCaixa(empresaId),
     db.categoria.findMany({ where: { empresaId, ativa: true } }),
     db.lancamentoBanco.findMany({
       where: { contaBanco: { empresaId }, situacao: "AGUARDANDO", removidoEm: null },
       select: { id: true, pluggyId: true },
     }),
+    pendenciasAbertas(empresaId),
   ]);
   const idDoItem = new Map(ids.map((i) => [i.pluggyId, i.id]));
   const categoriaPorId = new Map(categorias.map((c) => [c.id, c]));
@@ -108,6 +112,9 @@ export async function listarPendencias(empresaId: string, limite: number) {
         transferencia: linha.contaTransferenciaId
           ? { conta_id: linha.contaTransferenciaId, conta: nomeDaConta.get(linha.contaTransferenciaId) }
           : null,
+        // O que bate exato já vem em `casamento`; aqui, valor ou data diferentes.
+        candidatos:
+          linha.status === "JA_LANCADA" ? [] : candidatosDe(linha, abertas, linha.conciliaCom?.id),
         ...(iguais.length > 0 && { iguais }),
         ...(linha.vencimentoFatura && faturaDe(conta.id, linha.vencimentoFatura)),
       };
@@ -143,12 +150,13 @@ export async function listarContasSol(empresaId: string) {
 type Escolha =
   | { categoria_id: string }
   | { transferencia_conta_id: string }
-  | { aceitar_casamento: true };
+  | { aceitar_casamento: true }
+  | { baixar_compromisso_id: string };
 
 function lerEscolha(corpo: unknown): Escolha {
   const invalido = new ErroDaApi(
     400,
-    "Envie exatamente um destes: categoria_id, transferencia_conta_id ou aceitar_casamento.",
+    "Envie exatamente um destes: categoria_id, transferencia_conta_id, aceitar_casamento ou baixar_compromisso_id.",
   );
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw invalido;
   const entradas = Object.entries(corpo);
@@ -158,6 +166,7 @@ function lerEscolha(corpo: unknown): Escolha {
   if (typeof valor !== "string" || !valor) throw invalido;
   if (chave === "categoria_id") return { categoria_id: valor };
   if (chave === "transferencia_conta_id") return { transferencia_conta_id: valor };
+  if (chave === "baixar_compromisso_id") return { baixar_compromisso_id: valor };
   throw invalido;
 }
 
@@ -172,6 +181,10 @@ type Restauracao = {
   contatoId: string | null;
   descricao: string;
   descricaoOriginal: string | null;
+  /** Só na baixa pelo valor do banco (ações antigas não têm). */
+  valorCentavos?: number;
+  valorPrevistoCentavos?: number | null;
+  contaId?: string;
 };
 
 type ComoDesfazer = {
@@ -229,6 +242,49 @@ export async function confirmarItem(empresaId: string, itemId: string, corpo: un
       descricaoOriginal: antes.descricaoOriginal,
     };
     decidida = base;
+  } else if ("baixar_compromisso_id" in escolha) {
+    // Já registrado no Flow: dar baixa também contaria o pagamento duas vezes.
+    if (linha.status === "JA_LANCADA" && linha.conciliaCom) {
+      throw new ErroDaApi(
+        409,
+        `Este item já está lançado no Flow como “${linha.conciliaCom.descricao}”. Envie aceitar_casamento.`,
+      );
+    }
+    const antes = await db.movimentacao.findFirst({
+      where: { id: escolha.baixar_compromisso_id, empresaId },
+    });
+    if (!antes) throw new ErroDaApi(404, "Compromisso não encontrado.");
+    const aberta = await db.movimentacao.findFirst({
+      where: { id: antes.id, empresaId, ...PENDENCIA_ABERTA },
+    });
+    if (!aberta) throw new ErroDaApi(409, "Este compromisso não está em aberto (já pago, cancelado ou no cartão).");
+    if (antes.tipo !== linha.tipo) {
+      throw new ErroDaApi(400, "O compromisso é de outro tipo (receita ou despesa) que o item.");
+    }
+    restaurar = {
+      id: antes.id,
+      status: antes.status,
+      data: antes.data?.toISOString() ?? null,
+      dataCompetencia: antes.dataCompetencia.toISOString(),
+      origemFitId: antes.origemFitId,
+      categoriaId: antes.categoriaId,
+      contatoId: antes.contatoId,
+      descricao: antes.descricao,
+      descricaoOriginal: antes.descricaoOriginal,
+      valorCentavos: antes.valorCentavos,
+      valorPrevistoCentavos: antes.valorPrevistoCentavos,
+      contaId: antes.contaId,
+    };
+    // Fica com o nome e a categoria do compromisso; o texto do banco vai em descricaoOriginal.
+    decidida = {
+      ...base,
+      status: "CONCILIAVEL",
+      conciliaCom: { id: antes.id, descricao: antes.descricao } as MovimentacaoResumo,
+      baixaPeloValorDoBanco: true,
+      categoriaId: antes.categoriaId,
+      contatoId: antes.contatoId,
+      descricao: antes.descricao,
+    };
   } else {
     // Categorizar o que parece já existir duplicaria o gasto ou deixaria a
     // conta em aberto.

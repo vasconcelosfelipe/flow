@@ -98,6 +98,7 @@ export async function confirmarNaCaixa({
       status: escolha.status,
       categoriaSugerida: null,
       conciliaCom: escolha.conciliaCom,
+      baixaPeloValorDoBanco: escolha.baixaPeloValorDoBanco,
       incluir: escolha.incluir,
       ignorarPermanentemente: escolha.ignorarPermanentemente,
       categoriaId: escolha.categoriaId,

@@ -109,15 +109,25 @@ direto). Mutação sempre via Server Action terminando em
   num recorte de datas, com o período anterior. Não recalcular linha nenhuma
   ali — mudança de regra entra em `services/dre`.
 
+- `/compromissos` (`services/sol/compromissos.ts`): a Sol lança contas a pagar
+  e a receber (pendências comuns, série por `grupoParcelamento`, semanal,
+  quinzenal ou mensal, `criadoPor: "SOL"`), e pode alterar e cancelar qualquer
+  pendência em aberto, inclusive da tela (decisão do Felipe, 16/12/2026).
+  `GET /pendencias` traz `candidatos` (±25% ou R$ 50; de 10 dias antes a 45
+  depois do vencimento) e `confirmar` aceita `baixar_compromisso_id`: a baixa
+  vale o valor e a conta do banco, na mesma categoria, e o previsto fica em
+  `Movimentacao.valorPrevistoCentavos` (`baixaPeloValorDoBanco` no núcleo).
+  A tela ainda não sugere candidatos.
 - Agente externo que concilia a caixa de entrada. Contrato em
   `Sol-Agent/docs/API-SOL.md` — mudança de formato se combina antes com a
   sessão da Sol.
 - Sem sessão: o middleware libera o prefixo e **toda rota passa por
   `responder`** (`services/sol/http.ts`), que confere o token (só o hash fica
   no `.env`) e fixa o espaço. Sem `SOL_TOKEN_HASH` a API está desligada.
-- Só confirma e desfaz o que ela mesma confirmou (`AcaoSol`) e cria categoria
-  (10 por dia, sem repetir nome). Não criar rota que edite, apague ou ignore
-  sem pedido do usuário.
+- Só confirma e desfaz o que ela mesma confirmou (`AcaoSol`), cria categoria
+  (10 por dia, sem repetir nome) e lança/altera/cancela compromissos (30
+  lançamentos por dia). Não criar rota que edite, apague ou ignore sem pedido
+  do usuário.
 - Token: `deploy/gerar-token-sol.sh` na VPS; nunca imprimir o valor.
 - **Um token por espaço** (`Sol-Agent/docs/API-SOL-PUSH.md`): pares do `.env`
   com o mesmo sufixo — `SOL_TOKEN_HASH`/`SOL_ESPACO_ID` (pessoal, só aceita
